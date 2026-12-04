@@ -1,0 +1,1764 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef1f6">
+<title>LEGIT VIEWS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* LEGIT VIEWS — graphique plein écran. Barre flottante (actif, horloge, menu "···"), fenêtres marine (Dessins, Indicateurs, Délais). */
+:root {
+  --bg: #eef1f6; --panel: #fbfcfe; --raised: #e9edf4; --line: #dde3ec;
+  --fg: #1b2436; --muted: #8792a6; --up: #2fbf8c; --down: #f0634b;
+  --accent: #009af9; --accent-ink: #ffffff; --amber: #e0a02a; --grid: #edf0f5; --pline: #6b7b99;
+  --scrim: rgba(8,12,22,.55);
+  --f-display: "Noto Sans", system-ui, sans-serif;
+  --f-body: "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #181b29; --panel: #1b1e2b; --raised: #23283b; --line: #2c3245;
+    --fg: #dce1e6; --muted: #8ea5c0; --up: #3fd08f; --down: #f0634b;
+    --accent: #1fa8ff; --amber: #f2b84b; --grid: #232839; --pline: #7c8cab; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #181b29; --panel: #1b1e2b; --raised: #23283b; --line: #2c3245;
+  --fg: #dce1e6; --muted: #8ea5c0; --up: #3fd08f; --down: #f0634b;
+  --accent: #1fa8ff; --amber: #f2b84b; --grid: #232839; --pline: #7c8cab; color-scheme: dark;
+}
+/* fenêtres, barre flottante et menu : toujours marine, comme sur Pocket Option */
+.sheet, .navy {
+  --panel: #1f2334; --raised: #293145; --line: #314e70; --fg: #dce1e6; --muted: #8ea5c0;
+  --accent: #009af9; --accent-ink: #ffffff; --up: #50e593; --down: #f0634b; --amber: #f2b84b; --grid: #2c3245; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 14px; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.win { color: var(--up); } .lose { color: var(--down); }
+
+.app { position: fixed; inset: 0; }
+.chartwrap { position: absolute; inset: 0; background: var(--panel); overflow: hidden; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+
+/* barre flottante */
+.hud { position: absolute; z-index: 6; top: max(10px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+body.bot-busy .hud > *, body.bot-busy .menu, body.bot-busy .sheet:not(#botSheet), body.bot-busy #dbar { pointer-events: none; }
+body.bot-busy #cv { cursor: grab; }
+.asset { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px 0 7px; border-radius: 23px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 18px rgba(10,16,32,.22); min-width: 0; max-width: calc(100% - 64px); }
+.asset b { font-family: var(--f-display); font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asset svg.i { width: 16px; height: 16px; color: var(--muted); }
+.dots { width: 46px; height: 46px; border-radius: 50%; background: var(--panel); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 18px rgba(10,16,32,.22); flex: none; }
+.clock { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: auto; font-family: var(--f-num); font-size: 12px; color: var(--muted); white-space: nowrap; padding: 4px 8px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+@media (max-width: 420px) { .clock { font-size: 10.5px; padding: 3px 5px; } .asset { padding-right: 10px; } }
+.fp { display: inline-flex; align-items: center; flex: none; }
+.fp svg { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; display: block; box-shadow: 0 0 0 2px var(--panel); background: #fff; }
+.fp svg + svg { margin-left: -11px; }
+.fp.sm svg { width: 28px; height: 28px; } .fp.sm svg + svg { margin-left: -10px; }
+
+.menu { position: absolute; z-index: 7; top: calc(max(10px, env(safe-area-inset-top, 0px)) + 56px); right: max(12px, env(safe-area-inset-right, 0px)); width: min(330px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow-y: auto; background: var(--panel); border-radius: 20px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; box-shadow: 0 16px 44px rgba(5,10,25,.5); }
+.mt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 86px; padding: 12px 6px; border-radius: 14px; background: var(--raised); color: var(--fg); font-size: 12.5px; font-weight: 500; text-align: center; line-height: 1.25; }
+.mt:hover { background: color-mix(in srgb, var(--accent) 16%, var(--raised)); }
+.mt svg.i { width: 26px; height: 26px; color: #aebbd6; }
+.mt[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.mt[aria-pressed="true"] svg.i { color: var(--accent); }
+.mt small { color: var(--muted); font-size: 11px; font-weight: 400; margin-top: -4px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; margin: 8.5px 0; flex: none; }
+.dot.ok { background: var(--up); } .dot.wait { background: var(--amber); } .dot.err { background: var(--down); }
+
+.thint { position: absolute; z-index: 5; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--panel); color: var(--fg); border-radius: 22px; padding: 8px 8px 8px 16px; font-size: 13px; box-shadow: 0 6px 24px rgba(5,10,25,.4); max-width: calc(100% - 24px); }
+.thint button { width: 28px; height: 28px; border-radius: 50%; background: var(--raised); }
+#dbar { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; background: var(--panel); border-radius: 22px; padding: 6px 10px; box-shadow: 0 6px 24px rgba(5,10,25,.4); z-index: 5; color: var(--fg); }
+#dbar .sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; }
+#dbar .sw[aria-pressed="true"] { border-color: #fff; }
+#dbar .ibtn { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+
+#legend { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 70px; right: 74px; pointer-events: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; z-index: 2; }
+#legend .l1 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+#legend .mut { color: var(--muted); }
+#legend .row { display: flex; flex-wrap: wrap; gap: 4px; }
+#legend .lg { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--panel) 86%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 3px 5px 3px 8px; font-size: 11.5px; }
+#legend .lg i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+#legend .lg button { color: var(--muted); font-size: 15px; line-height: 1; padding: 0 3px; }
+#legend .lg button:hover { color: var(--fg); }
+
+/* fenêtres */
+.sheet { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: max(14px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+.sheet.dock { align-items: flex-end; padding: 0; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.card { position: relative; width: 100%; max-width: 480px; max-height: 100%; overflow-y: auto; background: var(--panel); color: var(--fg); border-radius: 22px; padding: 18px 16px 18px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(3,6,14,.6); }
+.card.tall { height: min(680px, 100%); }
+.dock .card { max-width: 640px; border-radius: 24px 24px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.card h2 { margin: 0; font-size: 20px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card h3 { margin: 4px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.xbtn { width: 34px; height: 34px; border-radius: 50%; background: var(--raised); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--fg); }
+.in { width: 100%; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; color: var(--fg); padding: 11px 14px; font: inherit; font-size: 14px; min-width: 0; }
+.sel { height: 40px; border-radius: 10px; background: var(--raised); color: var(--fg); border: 1px solid var(--line); padding: 0 10px; font: inherit; font-size: 13.5px; min-width: 0; width: 100%; }
+.opts { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.opt { display: flex; align-items: center; gap: 14px; padding: 13px 10px; border-radius: 12px; font-size: 15px; text-align: left; width: 100%; color: var(--fg); }
+.opt:hover, .opt:focus-visible { background: var(--raised); }
+.opt svg.i { color: #aebbd6; width: 22px; height: 22px; }
+.opt .nm { flex: 1; min-width: 0; }
+.opt small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+.opt .stars, .star { color: var(--muted); font-size: 18px; line-height: 1; width: 30px; height: 30px; border-radius: 8px; flex: none; }
+.star:hover { color: var(--amber); } .star[aria-pressed="true"] { color: var(--amber); }
+.opt.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.opt .eye { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--muted); }
+.opt .eye[aria-pressed="true"] { color: var(--accent); }
+.hint { color: var(--muted); font-size: 12.5px; padding: 14px 10px; line-height: 1.5; }
+
+.tabs { display: flex; gap: 6px; background: var(--raised); border-radius: 14px; padding: 4px; }
+.tabs button { flex: 1; padding: 11px 6px; border-radius: 11px; font-weight: 600; color: var(--muted); font-size: 14px; }
+.tabs button[aria-selected="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 6px rgba(0,0,0,.3); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.gt { padding: 15px 4px; border-radius: 13px; background: var(--raised); font-weight: 600; text-align: center; font-size: 14.5px; }
+.gt:hover { background: color-mix(in srgb, var(--accent) 18%, var(--raised)); }
+.gt[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.gt.ct { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 4px; font-size: 13px; }
+.gt.ct svg.i { width: 32px; height: 32px; }
+.tgrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 2px; font-size: 14.5px; }
+.tg { appearance: none; -webkit-appearance: none; width: 48px; height: 28px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); position: relative; cursor: pointer; flex: none; transition: background .15s; }
+.tg::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #c9d3e6; transition: transform .15s; }
+.tg:checked { background: var(--accent); border-color: var(--accent); }
+.tg:checked::after { transform: translateX(20px); background: #fff; }
+.dashed { border: 1.5px dashed #5b6a87; border-radius: 13px; padding: 13px; color: #aebbd6; font-weight: 600; text-align: center; width: 100%; font-size: 14px; }
+.colrow { display: flex; gap: 18px; align-items: center; justify-content: center; padding: 6px; flex-wrap: wrap; }
+.colrow label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+input[type="color"] { width: 36px; height: 36px; border: 0; padding: 0; border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; } input[type="color"]::-webkit-color-swatch { border: 2px solid #fff3; border-radius: 50%; }
+
+.frow { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 8px 2px; }
+.frow > label, .frow > span.lb { color: var(--muted); font-size: 14px; flex: none; }
+.frow input[type="number"] { width: 110px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; color: var(--fg); padding: 10px 12px; font: inherit; font-family: var(--f-num); font-size: 14px; text-align: right; }
+.swatches { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.swc { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; flex: none; }
+.swc[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.swatches input[type="color"] { width: 26px; height: 26px; }
+.thk { display: flex; gap: 8px; width: 100%; }
+.thk button { flex: 1; height: 42px; border-radius: 11px; background: var(--raised); display: flex; align-items: center; justify-content: center; color: #aebbd6; }
+.thk button i { display: block; width: 56%; background: currentColor; border-radius: 3px; }
+.thk button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: #fff; }
+.btnp { background: var(--accent); color: var(--accent-ink); border-radius: 13px; padding: 14px 16px; font-weight: 700; font-size: 15px; width: 100%; }
+.btns { background: var(--raised); border: 1px solid var(--line); border-radius: 13px; padding: 12px 14px; font-weight: 500; }
+.btnd { border: 1.5px solid var(--down); color: var(--down); border-radius: 13px; padding: 13px 16px; font-weight: 700; font-size: 15px; width: 100%; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.field small { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+
+/* liste des actifs */
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { padding: 7px 13px; border-radius: 18px; background: var(--raised); font-size: 13px; font-weight: 500; flex: none; color: #c3cde2; }
+.chip[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.wlist { flex: 1; overflow-y: auto; min-height: 120px; margin: 0 -6px; }
+.wrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 30px; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 14px; cursor: pointer; }
+.wrow:hover { background: var(--raised); }
+.wrow[aria-current="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.wrow .wn { min-width: 0; font-size: 15px; }
+.wrow .wn b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wrow .wn small { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+.wrow .wp { text-align: right; font-size: 13px; }
+.wrow .wp small { display: block; font-size: 11px; }
+.wrow.closed .wn, .wrow.closed .wp, .wrow.closed .fp { opacity: .45; }
+.pill { font-size: 11px; font-weight: 700; color: var(--up); background: color-mix(in srgb, var(--up) 15%, transparent); border-radius: 6px; padding: 1px 6px; }
+.mutsm { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+
+.toast { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 66px); background: #1b2335; color: #f1f4fa; border-radius: 14px; padding: 11px 16px; font-size: 13px; max-width: calc(100% - 32px); box-shadow: 0 8px 30px rgba(3,6,14,.5); }
+.toast.alert { box-shadow: 0 0 0 2px var(--amber), 0 8px 30px rgba(3,6,14,.5); }
+
+/* ---- Arachne ---- */
+#bot { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25; }
+.botchip { position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); top: 66px; z-index: 3; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px 0 10px; border-radius: 14px; background: #1b2335; border: 1px solid #303c57; font-size: 11.5px; font-weight: 600; color: #f1f4fa; box-shadow: 0 3px 12px rgba(5,10,25,.3); }
+.botchip i { width: 8px; height: 8px; border-radius: 50%; background: #3d7bff; box-shadow: 0 0 8px #3d7bff; animation: bpulse 2.4s ease-in-out infinite; }
+.botchip.call { border-color: #31c48d; } .botchip.call i { background: #31c48d; box-shadow: 0 0 8px #31c48d; }
+.botchip.put { border-color: #f0634b; } .botchip.put i { background: #f0634b; box-shadow: 0 0 8px #f0634b; }
+.botchip.armed { border-color: #f2b84b; } .botchip.armed i { background: #f2b84b; box-shadow: 0 0 8px #f2b84b; }
+.botchip.pause i { background: #8e9ab3; box-shadow: none; animation: none; }
+@keyframes bpulse { 50% { transform: scale(1.35); opacity: .7; } }
+@media (max-width: 640px) { .botchip { right: auto; left: max(12px, env(safe-area-inset-left, 0px)); top: auto; bottom: 36px; } }
+@media (prefers-reduced-motion: reduce) { .botchip i { animation: none; } }
+.bsub { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.swrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 13px; background: var(--raised); font-size: 14px; }
+.swrow input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stp { display: inline-flex; align-items: center; gap: 10px; } .stp button { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); font-size: 16px; line-height: 1; } .stp b { min-width: 14px; text-align: center; }
+.sg { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 9px 12px; border-radius: 12px; background: var(--raised); font-size: 13px; }
+.sg b { grid-row: span 2; align-self: center; text-align: center; font-size: 11.5px; border-radius: 6px; padding: 3px 0; }
+.sg.call b { color: var(--up); background: color-mix(in srgb, var(--up) 15%, transparent); } .sg.put b { color: var(--down); background: color-mix(in srgb, var(--down) 15%, transparent); }
+.sg small { color: var(--muted); font-size: 11.5px; } .sg.none { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.rules { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+.callbtn { position: absolute; z-index: 5; right: calc(env(safe-area-inset-right, 0px) + 78px); bottom: 40px; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); color: #aebbd6; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 18px rgba(10,16,32,.3); }
+.callbtn svg.i { width: 26px; height: 26px; }
+.callbtn[aria-pressed="true"] { color: #7fe3ee; box-shadow: 0 0 0 2px #7fe3ee, 0 4px 18px rgba(10,16,32,.3); }
+.acts .btns { flex: 1; }
+.btns:disabled { opacity: .5; }
+</style>
+<canvas id="bot" aria-hidden="true"></canvas>
+<div class="app">
+  <div class="chartwrap" id="cw">
+    <canvas id="cv" aria-label="Graphique des prix"></canvas>
+    <button class="botchip" id="botChip" hidden aria-label="Ouvrir Arachne"><i></i><span></span></button>
+    <div id="legend"></div>
+    <button class="callbtn navy" id="botCall" aria-pressed="false" aria-label="Appeler Arachne, l'araignée"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="3"/><circle cx="12" cy="7.5" r="2"/><path d="M9.5 11.5L4 7M9 13.5H3M9.5 15.5L4 20M14.5 11.5L20 7M15 13.5h6M14.5 15.5L20 20"/></svg></button>
+    <div class="thint navy" id="thint" hidden><span></span><button id="thintX" aria-label="Annuler"><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="dbar" class="navy" hidden></div>
+    <div class="hud">
+      <button class="asset navy" id="assetBtn" aria-label="Choisir un actif"><span class="fp" id="fpHead"></span><b id="symName">–</b><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span class="clock num" id="clock" aria-label="Heure"></span>
+      <button class="dots navy" id="menuBtn" aria-label="Menu" aria-expanded="false"></button>
+    </div>
+    <div class="menu navy" id="menu" hidden role="menu"></div>
+  </div>
+</div>
+
+<div class="sheet" id="assetSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card tall" role="dialog" aria-label="Actifs">
+    <h2><span>Actifs<small class="mutsm" id="wlCount"></small></span><button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <input class="in" id="wlIn" placeholder="Rechercher (EUR, BTC, OTC…)" autocomplete="off" aria-label="Rechercher un actif">
+    <div class="chips" id="wlF" role="group" aria-label="Réels ou OTC"><button class="chip" data-f="all" aria-pressed="true">Tous</button><button class="chip" data-f="real" aria-pressed="false">Réels</button><button class="chip" data-f="otc" aria-pressed="false">OTC</button></div>
+    <div class="chips" id="wlC" role="group" aria-label="Catégorie"><button class="chip" data-c="all" aria-pressed="true">Toutes</button><button class="chip" data-c="currency" aria-pressed="false">Devises</button><button class="chip" data-c="crypto" aria-pressed="false">Crypto</button><button class="chip" data-c="commodity" aria-pressed="false">Matières</button><button class="chip" data-c="stock" aria-pressed="false">Actions</button><button class="chip" data-c="index" aria-pressed="false">Indices</button><button class="chip" data-c="fav" aria-pressed="false">★ Favoris</button></div>
+    <div class="wlist" id="wlist"></div>
+  </div>
+</div>
+
+<div class="sheet" id="indSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card tall" role="dialog" aria-label="Indicateurs">
+    <h2>Indicateurs<button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <input class="in" id="indQ" placeholder="Rechercher un indicateur" autocomplete="off" aria-label="Rechercher un indicateur">
+    <div class="opts" id="indList"></div>
+  </div>
+</div>
+
+<div class="sheet" id="cfgSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card" role="dialog" aria-label="Réglage de l'indicateur" id="cfgCard"></div>
+</div>
+
+<div class="sheet" id="drawSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card tall" role="dialog" aria-label="Dessins">
+    <h2>Dessins<button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <div class="opts" id="drawList"></div>
+  </div>
+</div>
+
+<div class="sheet dock" id="tfSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card" role="dialog" aria-label="Types de graphiques et délais" id="tfCard"></div>
+</div>
+
+<div class="sheet" id="setSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card" role="dialog" aria-label="Source de données">
+    <h2>Source de données<button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <div class="field"><label for="cfgMode">Source</label>
+      <select class="sel" id="cfgMode"><option value="relay">Pocket Option (via ton relais)</option><option value="sim">Simulation (démonstration)</option></select></div>
+    <div class="field" id="relayF"><label for="cfgUrl">Adresse du relais</label><input class="in" id="cfgUrl" placeholder="wss://ton-relais.exemple.com/ws" autocomplete="off" spellcheck="false">
+      <small>Ton SSID reste sur le relais : il n'est jamais saisi ni stocké dans cette page.</small></div>
+    <div class="field" id="keyF" hidden><label for="cfgKey">Clé d'accès (navigateur)</label><input class="in" id="cfgKey" type="password" placeholder="ACCESS_KEY de ton relais" autocomplete="off" spellcheck="false">
+      <small>Pour ouvrir LEGIT VIEWS hors de Telegram (Chrome, Safari). Elle reste dans ce navigateur, jamais dans la page publiée.</small></div>
+    <div class="field"><label for="cfgTheme">Thème</label>
+      <select class="sel" id="cfgTheme"><option value="light">Clair</option><option value="dark">Sombre</option><option value="auto">Automatique</option></select></div>
+    <small class="hint" id="cfgInfo" style="padding:0"></small>
+    <button class="btnp" id="cfgGo">Appliquer</button>
+  </div>
+</div>
+
+<div class="sheet" id="txtSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card" role="dialog" aria-label="Texte">
+    <h2>Texte du repère<button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <input class="in" id="txtIn" placeholder="Ex. Support, cassure, entrée…" maxlength="60" autocomplete="off">
+    <button class="btnp" id="txtOk">Ajouter</button>
+  </div>
+</div>
+
+<div class="sheet" id="botSheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="card tall" role="dialog" aria-label="Arachne">
+    <h2>Arachne<button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <p class="bsub">Tu fais tes analyses toi-même. Quand tu veux de l'aide, appelle-moi : j'applique ta stratégie <b>Liquidity Reversal</b>, je trace les supports et résistances à la main, j'attends les confirmations S5 en me promenant, et je ne parle qu'au moment d'une alerte. Je ne passe aucun ordre.</p>
+    <button class="btnp" id="bCall">Appeler Arachne</button>
+    <div class="acts"><button class="btns" id="bRedo">Corriger les zones</button><button class="btns" id="bWipe">Tout effacer</button></div>
+    <label class="swrow"><span>Tracer zones et tendance</span><input type="checkbox" id="bZones"></label>
+    <label class="swrow"><span>Alerte visuelle et sonore</span><input type="checkbox" id="bAlerts"></label>
+    <label class="swrow"><span>Ignorer les bougies S5 anormales</span><input type="checkbox" id="bFilt"></label>
+    <div class="swrow"><span>Zones maximum</span><span class="stp"><button id="bMinus" aria-label="Moins">−</button><b id="bMax">4</b><button id="bPlus" aria-label="Plus">+</button></span></div>
+    <h3>Règles suivies</h3>
+    <ul class="rules"><li>M1 : rectangles de liquidité (départ du mouvement, figure, cassure, retest), jusqu'à 3 par côté.</li><li>S5 : jamais d'entrée au simple contact. Il faut une bougie qui englobe toute la précédente (corps et mèches) et clôture strictement au-delà de son extrême.</li><li>Rejet : seule la mèche dépasse, grande mèche de rejet, ou bougie démesurée.</li><li>Horizon : environ 1 minute.</li></ul>
+    <h3>Zones tracées et pourquoi</h3>
+    <ul class="list" id="bWhy"></ul>
+    <h3>Signaux</h3>
+    <ul class="list" id="bList"></ul>
+    <button class="btns" id="bDemo">Voir l'alerte en démo</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+'use strict';
+const CFG = window.APP_CONFIG || {};
+const TG = window.Telegram && window.Telegram.WebApp;
+if (TG) { try { TG.ready(); TG.expand(); } catch (e) {} }
+
+/* ================= Utilitaires ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad2 = n => String(n).padStart(2, '0');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const hm = (t, sec) => { const d = new Date(t * 1000); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (sec ? ':' + pad2(d.getSeconds()) : ''); };
+const dm = t => { const d = new Date(t * 1000); return d.getDate() + ' ' + MONTHS[d.getMonth()]; };
+const fullTime = (t, tf) => dm(t) + ' ' + hm(t, tf < 60);
+const dur = s => { s = Math.abs(Math.round(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (d ? d + ' j ' : '') + (h ? h + ' h ' : '') + (m ? m + ' min ' : '') + (!d && !h && x ? x + ' s' : '') || '0 s'; };
+const mmss = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s % 60); };
+function pretty(s) {
+  const a = META[s]; if (a && a.name) return a.name + (a.otc && !/otc/i.test(a.name) ? ' OTC' : '');
+  const m = /^([A-Za-z]{3})([A-Za-z]{3})(_otc)?$/i.exec(s);
+  if (m) return (m[1] + '/' + m[2]).toUpperCase() + (m[3] ? ' OTC' : '');
+  return String(s).replace(/^#/, '').replace(/_otc$/i, '').toUpperCase() + (/_otc$/i.test(s) ? ' OTC' : '');
+}
+const TFS = [[5, 'S5'], [10, 'S10'], [15, 'S15'], [30, 'S30'], [60, 'M1'], [120, 'M2'], [180, 'M3'], [300, 'M5'], [600, 'M10'], [900, 'M15'], [1800, 'M30'], [3600, 'H1'], [14400, 'H4'], [86400, 'D1']];
+const SIM = [
+  { s: 'AED/CNY OTC', base: 1.9740, dig: 5, vol: 0.000020 }, { s: 'EUR/USD OTC', base: 1.0860, dig: 5, vol: 0.000040 },
+  { s: 'GBP/USD OTC', base: 1.2740, dig: 5, vol: 0.000050 }, { s: 'USD/JPY OTC', base: 151.20, dig: 3, vol: 0.000040 },
+  { s: 'AUD/CAD OTC', base: 0.9130, dig: 5, vol: 0.000040 }, { s: 'USD/CHF OTC', base: 0.8820, dig: 5, vol: 0.000040 },
+  { s: 'BTC/USD OTC', base: 96500, dig: 2, vol: 0.000180 }, { s: 'XAU/USD OTC', base: 2650, dig: 2, vol: 0.000060 },
+];
+const SIM_NAMES = SIM.map(a => a.s);
+
+
+
+/* ================= Indicateurs : calculs ================= */
+function sma(a, n) { const o = new Array(a.length).fill(null), f = a.findIndex(v => v != null); if (f < 0) return o; let s = 0; for (let i = f; i < a.length; i++) { s += a[i]; if (i - f >= n) s -= a[i - n]; if (i - f >= n - 1) o[i] = s / n; } return o; }
+function ema(a, n) { const o = new Array(a.length).fill(null), k = 2 / (n + 1), f = a.findIndex(v => v != null); if (f < 0) return o; let e = 0; for (let i = f; i < a.length; i++) { e = i === f ? a[i] : a[i] * k + e * (1 - k); if (i - f >= n - 1) o[i] = e; } return o; }
+function wma(a, n) { const o = new Array(a.length).fill(null), d = n * (n + 1) / 2; for (let i = n - 1; i < a.length; i++) { let s = 0; for (let j = 0; j < n; j++) s += a[i - n + 1 + j] * (j + 1); o[i] = s / d; } return o; }
+function boll(a, n, m) { const mid = sma(a, n), up = [], lo = []; for (let i = 0; i < a.length; i++) { if (mid[i] == null) { up.push(null); lo.push(null); continue; } let v = 0; for (let j = i - n + 1; j <= i; j++) v += (a[j] - mid[i]) ** 2; const sd = Math.sqrt(v / n); up.push(mid[i] + m * sd); lo.push(mid[i] - m * sd); } return { mid, up, lo }; }
+function rsi(a, n) { const o = new Array(a.length).fill(null); if (a.length <= n) return o; let g = 0, l = 0; for (let i = 1; i <= n; i++) { const d = a[i] - a[i - 1]; if (d > 0) g += d; else l -= d; } g /= n; l /= n; o[n] = l === 0 ? 100 : 100 - 100 / (1 + g / l); for (let i = n + 1; i < a.length; i++) { const d = a[i] - a[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); } return o; }
+function macd(C, f, s, g) { const ef = ema(C, f), es = ema(C, s), m = C.map((_, i) => ef[i] != null && es[i] != null ? ef[i] - es[i] : null), sg = ema(m, g); return { m, s: sg, h: m.map((v, i) => v != null && sg[i] != null ? v - sg[i] : null) }; }
+const hl = (B, i, n) => { let h = -Infinity, l = Infinity; for (let j = Math.max(0, i - n + 1); j <= i; j++) { if (B[j].h > h) h = B[j].h; if (B[j].l < l) l = B[j].l; } return [h, l]; };
+function stoch(B, n, k, d) { const raw = B.map((b, i) => { if (i < n - 1) return null; const [h, l] = hl(B, i, n); return h === l ? 50 : (b.c - l) / (h - l) * 100; }); const K = sma(raw, k); return { k: K, d: sma(K, d) }; }
+function atr(B, n) { const o = new Array(B.length).fill(null); if (B.length < n) return o; const tr = B.map((b, i) => i ? Math.max(b.h - b.l, Math.abs(b.h - B[i - 1].c), Math.abs(b.l - B[i - 1].c)) : b.h - b.l); let a = 0; for (let i = 0; i < n; i++) a += tr[i]; a /= n; o[n - 1] = a; for (let i = n; i < B.length; i++) { a = (a * (n - 1) + tr[i]) / n; o[i] = a; } return o; }
+function cci(B, n) { const tp = B.map(b => (b.h + b.l + b.c) / 3), m = sma(tp, n); return tp.map((v, i) => { if (m[i] == null) return null; let d = 0; for (let j = i - n + 1; j <= i; j++) d += Math.abs(tp[j] - m[i]); d /= n; return d === 0 ? 0 : (v - m[i]) / (0.015 * d); }); }
+function willr(B, n) { return B.map((b, i) => { if (i < n - 1) return null; const [h, l] = hl(B, i, n); return h === l ? -50 : (h - b.c) / (h - l) * -100; }); }
+function sar(B, st, mx) { const L = B.length, o = new Array(L).fill(null); if (L < 2) return o; let up = B[1].c >= B[0].c, af = st, ep = up ? B[0].h : B[0].l, s = up ? B[0].l : B[0].h; for (let i = 1; i < L; i++) { s = s + af * (ep - s); if (up) { s = Math.min(s, B[i - 1].l, i > 1 ? B[i - 2].l : B[i - 1].l); if (B[i].l < s) { up = false; s = ep; ep = B[i].l; af = st; } else if (B[i].h > ep) { ep = B[i].h; af = Math.min(af + st, mx); } } else { s = Math.max(s, B[i - 1].h, i > 1 ? B[i - 2].h : B[i - 1].h); if (B[i].h > s) { up = true; s = ep; ep = B[i].h; af = st; } else if (B[i].l < ep) { ep = B[i].l; af = Math.min(af + st, mx); } } o[i] = s; } return o; }
+function supertrend(B, n, m) { const A = atr(B, n), L = B.length, v = new Array(L).fill(null), dir = new Array(L).fill(0); let fu = 0, fl = 0, pt = 1; for (let i = 0; i < L; i++) { if (A[i] == null) continue; const mid = (B[i].h + B[i].l) / 2, bu = mid + m * A[i], bl = mid - m * A[i]; if (!i || dir[i - 1] === 0) { fu = bu; fl = bl; pt = B[i].c >= mid ? 1 : -1; } else { fu = (bu < fu || B[i - 1].c > fu) ? bu : fu; fl = (bl > fl || B[i - 1].c < fl) ? bl : fl; if (pt === 1 && B[i].c < fl) pt = -1; else if (pt === -1 && B[i].c > fu) pt = 1; } dir[i] = pt; v[i] = pt === 1 ? fl : fu; } return { v, dir }; }
+function ichimoku(B, a, b, c) { const L = B.length, mid = ([h, l]) => (h + l) / 2; const t = B.map((_, i) => i < a - 1 ? null : mid(hl(B, i, a))), k = B.map((_, i) => i < b - 1 ? null : mid(hl(B, i, b))), sb0 = B.map((_, i) => i < c - 1 ? null : mid(hl(B, i, c))); const sa = new Array(L + b).fill(null), sb = new Array(L + b).fill(null), ch = new Array(L).fill(null); for (let i = 0; i < L; i++) { if (t[i] != null && k[i] != null) sa[i + b] = (t[i] + k[i]) / 2; if (sb0[i] != null) sb[i + b] = sb0[i]; if (i - b >= 0) ch[i - b] = B[i].c; } return { t, k, sa, sb, ch }; }
+function heikin(B) { const o = []; for (let i = 0; i < B.length; i++) { const b = B[i], c = (b.o + b.h + b.l + b.c) / 4, op = i ? (o[i - 1].o + o[i - 1].c) / 2 : (b.o + b.c) / 2; o.push({ t: b.t, o: op, c, h: Math.max(b.h, op, c), l: Math.min(b.l, op, c) }); } return o; }
+
+function smma(a, n) { const o = new Array(a.length).fill(null), f = a.findIndex(v => v != null); if (f < 0 || a.length - f < n) return o; let s = 0; for (let i = f; i < f + n; i++) s += a[i]; let p = s / n; o[f + n - 1] = p; for (let i = f + n; i < a.length; i++) { p = (p * (n - 1) + a[i]) / n; o[i] = p; } return o; }
+const shiftArr = (a, k) => { const o = new Array(a.length + k).fill(null); for (let i = 0; i < a.length; i++) o[i + k] = a[i]; return o; };
+function donchian(B, n) { const up = [], lo = [], mid = []; B.forEach((_, i) => { if (i < n - 1) { up.push(null); lo.push(null); mid.push(null); return; } const [h, l] = hl(B, i, n); up.push(h); lo.push(l); mid.push((h + l) / 2); }); return { up, lo, mid }; }
+function keltner(B, C, n, m) { const mid = ema(C, n), A = atr(B, n); return { mid, up: mid.map((v, i) => v != null && A[i] != null ? v + m * A[i] : null), lo: mid.map((v, i) => v != null && A[i] != null ? v - m * A[i] : null) }; }
+function adxCalc(B, n) {
+  const L = B.length, o = { adx: new Array(L).fill(null), pdi: new Array(L).fill(null), mdi: new Array(L).fill(null) }; if (L <= 2 * n + 1) return o;
+  const tr = [], pd = [], md = [];
+  for (let i = 1; i < L; i++) { const up = B[i].h - B[i - 1].h, dn = B[i - 1].l - B[i].l; pd.push(up > dn && up > 0 ? up : 0); md.push(dn > up && dn > 0 ? dn : 0); tr.push(Math.max(B[i].h - B[i].l, Math.abs(B[i].h - B[i - 1].c), Math.abs(B[i].l - B[i - 1].c))); }
+  let st = 0, sp = 0, sm = 0; for (let i = 0; i < n; i++) { st += tr[i]; sp += pd[i]; sm += md[i]; }
+  const dx = [];
+  for (let i = n - 1; i < tr.length; i++) {
+    if (i > n - 1) { st = st - st / n + tr[i]; sp = sp - sp / n + pd[i]; sm = sm - sm / n + md[i]; }
+    const p = st ? 100 * sp / st : 0, m = st ? 100 * sm / st : 0; o.pdi[i + 1] = p; o.mdi[i + 1] = m; dx.push([i + 1, p + m ? 100 * Math.abs(p - m) / (p + m) : 0]);
+  }
+  if (dx.length >= n) { let a = 0; for (let k = 0; k < n; k++) a += dx[k][1]; a /= n; o.adx[dx[n - 1][0]] = a; for (let k = n; k < dx.length; k++) { a = (a * (n - 1) + dx[k][1]) / n; o.adx[dx[k][0]] = a; } }
+  return o;
+}
+function aroonCalc(B, n) { const up = [], dn = []; B.forEach((_, i) => { if (i < n) { up.push(null); dn.push(null); return; } let hi = -Infinity, lo = Infinity, hi_i = i, lo_i = i; for (let j = i - n; j <= i; j++) { if (B[j].h >= hi) { hi = B[j].h; hi_i = j; } if (B[j].l <= lo) { lo = B[j].l; lo_i = j; } } up.push(100 * (n - (i - hi_i)) / n); dn.push(100 * (n - (i - lo_i)) / n); }); return { up, dn }; }
+function aoCalc(B) { const med = B.map(b => (b.h + b.l) / 2), a = sma(med, 5), b = sma(med, 34); return a.map((v, i) => v != null && b[i] != null ? v - b[i] : null); }
+function demarker(B, n) { const mx = B.map((b, i) => i ? Math.max(b.h - B[i - 1].h, 0) : null), mn = B.map((b, i) => i ? Math.max(B[i - 1].l - b.l, 0) : null), a = sma(mx, n), c = sma(mn, n); return a.map((v, i) => v != null && c[i] != null ? (v + c[i] ? v / (v + c[i]) : .5) : null); }
+function vortexCalc(B, n) { const L = B.length, vp = new Array(L).fill(null), vm = new Array(L).fill(null); for (let i = n; i < L; i++) { let a = 0, b = 0, t = 0; for (let j = i - n + 1; j <= i; j++) { a += Math.abs(B[j].h - B[j - 1].l); b += Math.abs(B[j].l - B[j - 1].h); t += Math.max(B[j].h - B[j].l, Math.abs(B[j].h - B[j - 1].c), Math.abs(B[j].l - B[j - 1].c)); } vp[i] = t ? a / t : 1; vm[i] = t ? b / t : 1; } return { vp, vm }; }
+function trixCalc(C, n) { const e = ema(ema(ema(C, n), n), n); return e.map((v, i) => i && v != null && e[i - 1] != null && e[i - 1] !== 0 ? (v - e[i - 1]) / e[i - 1] * 100 : null); }
+function stochrsi(C, n, k, d) { const r = rsi(C, n), raw = r.map((v, i) => { if (v == null || i < 2 * n - 1) return null; let mn = Infinity, mx = -Infinity; for (let j = i - n + 1; j <= i; j++) { if (r[j] == null) return null; if (r[j] < mn) mn = r[j]; if (r[j] > mx) mx = r[j]; } return mx === mn ? 50 : (v - mn) / (mx - mn) * 100; }), K = sma(raw, k); return { k: K, d: sma(K, d) }; }
+
+const IND = {
+  sma:   { name: 'SMA', pane: 0, p: { n: 20 }, c: ['#f2b84b'], calc: (B, C, p) => ({ lines: [{ v: sma(C, p.n), ci: 0 }] }) },
+  ema:   { name: 'EMA', pane: 0, p: { n: 21 }, c: ['#009af9'], calc: (B, C, p) => ({ lines: [{ v: ema(C, p.n), ci: 0 }] }) },
+  wma:   { name: 'WMA', pane: 0, p: { n: 20 }, c: ['#c084fc'], calc: (B, C, p) => ({ lines: [{ v: wma(C, p.n), ci: 0 }] }) },
+  bb:    { name: 'Bandes de Bollinger', pane: 0, p: { n: 20, m: 2 }, c: ['#009af9'], cn: ['Bandes'], calc: (B, C, p) => { const r = boll(C, p.n, p.m); return { lines: [{ v: r.up, ci: 0, w: 1 }, { v: r.mid, ci: 0, w: 1, a: .55 }, { v: r.lo, ci: 0, w: 1 }], fill: { a: 0, b: 2, ci: 0 } }; } },
+  st:    { name: 'SuperTrend', pane: 0, p: { n: 10, m: 3 }, c: ['#2fbf8c', '#f0634b'], cn: ['Haussier', 'Baissier'], calc: (B, C, p) => ({ trend: supertrend(B, p.n, p.m) }) },
+  sar:   { name: 'SAR parabolique', pane: 0, p: { s: 0.02, m: 0.2 }, c: ['#8e9ab3'], calc: (B, C, p) => ({ dots: sar(B, p.s, p.m) }) },
+  ichi:  { name: 'Ichimoku', pane: 0, p: { a: 9, b: 26, c: 52 }, c: ['#4aa3ff', '#f0634b', '#2fbf8c', '#c0506e', '#c084fc'], cn: ['Tenkan', 'Kijun', 'Senkou A', 'Senkou B', 'Chikou'], calc: (B, C, p) => { const r = ichimoku(B, p.a, p.b, p.c); return { lines: [{ v: r.t, ci: 0 }, { v: r.k, ci: 1 }, { v: r.sa, ci: 2, nofit: 1, w: 1 }, { v: r.sb, ci: 3, nofit: 1, w: 1 }, { v: r.ch, ci: 4, nofit: 1, w: 1 }], fill: { a: 2, b: 3, ci: 2, ci2: 3 } }; } },
+  donch: { name: 'Canal de Donchian', pane: 0, p: { n: 20 }, c: ['#009af9'], cn: ['Canal'], calc: (B, C, p) => { const r = donchian(B, p.n); return { lines: [{ v: r.up, ci: 0, w: 1 }, { v: r.mid, ci: 0, w: 1, a: .5 }, { v: r.lo, ci: 0, w: 1 }], fill: { a: 0, b: 2, ci: 0 } }; } },
+  kelt:  { name: 'Canal de Keltner', pane: 0, p: { n: 20, m: 2 }, c: ['#c084fc'], cn: ['Canal'], calc: (B, C, p) => { const r = keltner(B, C, p.n, p.m); return { lines: [{ v: r.up, ci: 0, w: 1 }, { v: r.mid, ci: 0, w: 1, a: .55 }, { v: r.lo, ci: 0, w: 1 }], fill: { a: 0, b: 2, ci: 0 } }; } },
+  env:   { name: 'Enveloppes', pane: 0, p: { n: 20, pct: 0.5 }, c: ['#f2b84b'], cn: ['Enveloppe'], calc: (B, C, p) => { const m = sma(C, p.n); return { lines: [{ v: m.map(v => v == null ? null : v * (1 + p.pct / 100)), ci: 0, w: 1 }, { v: m, ci: 0, w: 1, a: .5 }, { v: m.map(v => v == null ? null : v * (1 - p.pct / 100)), ci: 0, w: 1 }], fill: { a: 0, b: 2, ci: 0 } }; } },
+  alli:  { name: 'Alligator', pane: 0, p: { a: 13, b: 8, c: 5 }, c: ['#009af9', '#f0634b', '#2fbf8c'], cn: ['Mâchoire', 'Dents', 'Lèvres'], calc: (B, C, p) => { const med = B.map(b => (b.h + b.l) / 2); return { lines: [{ v: shiftArr(smma(med, p.a), 8), ci: 0, nofit: 1 }, { v: shiftArr(smma(med, p.b), 5), ci: 1, nofit: 1 }, { v: shiftArr(smma(med, p.c), 3), ci: 2, nofit: 1 }] }; } },
+  rsi:   { name: 'RSI', pane: 1, p: { n: 14 }, c: ['#f2b84b'], calc: (B, C, p) => ({ lines: [{ v: rsi(C, p.n), ci: 0 }], levels: [30, 70], range: [0, 100] }) },
+  macd:  { name: 'MACD', pane: 1, p: { f: 12, s: 26, g: 9 }, c: ['#009af9', '#f2b84b'], cn: ['MACD', 'Signal'], calc: (B, C, p) => { const r = macd(C, p.f, p.s, p.g); return { hist: r.h, lines: [{ v: r.m, ci: 0 }, { v: r.s, ci: 1 }], levels: [0] }; } },
+  stoch: { name: 'Stochastique', pane: 1, p: { n: 14, k: 3, d: 3 }, c: ['#009af9', '#f2b84b'], cn: ['%K', '%D'], calc: (B, C, p) => { const r = stoch(B, p.n, p.k, p.d); return { lines: [{ v: r.k, ci: 0 }, { v: r.d, ci: 1 }], levels: [20, 80], range: [0, 100] }; } },
+  srsi:  { name: 'Stochastique RSI', pane: 1, p: { n: 14, k: 3, d: 3 }, c: ['#009af9', '#f2b84b'], cn: ['%K', '%D'], calc: (B, C, p) => { const r = stochrsi(C, p.n, p.k, p.d); return { lines: [{ v: r.k, ci: 0 }, { v: r.d, ci: 1 }], levels: [20, 80], range: [0, 100] }; } },
+  atr:   { name: 'ATR', pane: 1, p: { n: 14 }, c: ['#c084fc'], calc: (B, C, p) => ({ lines: [{ v: atr(B, p.n), ci: 0 }] }) },
+  cci:   { name: 'CCI', pane: 1, p: { n: 20 }, c: ['#4aa3ff'], calc: (B, C, p) => ({ lines: [{ v: cci(B, p.n), ci: 0 }], levels: [-100, 100] }) },
+  willr: { name: 'Williams %R', pane: 1, p: { n: 14 }, c: ['#f2b84b'], calc: (B, C, p) => ({ lines: [{ v: willr(B, p.n), ci: 0 }], levels: [-80, -20], range: [-100, 0] }) },
+  mom:   { name: 'Momentum', pane: 1, p: { n: 10 }, c: ['#2fbf8c'], calc: (B, C, p) => ({ lines: [{ v: C.map((v, i) => i >= p.n && C[i - p.n] ? v / C[i - p.n] * 100 : null), ci: 0 }], levels: [100] }) },
+  roc:   { name: 'Taux de variation (ROC)', pane: 1, p: { n: 12 }, c: ['#4aa3ff'], calc: (B, C, p) => ({ lines: [{ v: C.map((v, i) => i >= p.n && C[i - p.n] ? (v - C[i - p.n]) / C[i - p.n] * 100 : null), ci: 0 }], levels: [0] }) },
+  adx:   { name: 'ADX', pane: 1, p: { n: 14 }, c: ['#f2b84b', '#2fbf8c', '#f0634b'], cn: ['ADX', '+DI', '−DI'], calc: (B, C, p) => { const r = adxCalc(B, p.n); return { lines: [{ v: r.adx, ci: 0 }, { v: r.pdi, ci: 1, w: 1 }, { v: r.mdi, ci: 2, w: 1 }], levels: [20], range: [0, 100] }; } },
+  aroon: { name: 'Aroon', pane: 1, p: { n: 14 }, c: ['#2fbf8c', '#f0634b'], cn: ['Aroon haut', 'Aroon bas'], calc: (B, C, p) => { const r = aroonCalc(B, p.n); return { lines: [{ v: r.up, ci: 0 }, { v: r.dn, ci: 1 }], levels: [30, 70], range: [0, 100] }; } },
+  ao:    { name: 'Awesome Oscillator', pane: 1, p: {}, c: ['#2fbf8c'], calc: (B) => ({ hist: aoCalc(B), levels: [0] }) },
+  ac:    { name: 'Accélérateur / Décélérateur', pane: 1, p: {}, c: ['#2fbf8c'], calc: (B) => { const ao = aoCalc(B), s = sma(ao, 5); return { hist: ao.map((v, i) => v != null && s[i] != null ? v - s[i] : null), levels: [0] }; } },
+  bulls: { name: 'Bulls Power', pane: 1, p: { n: 13 }, c: ['#2fbf8c'], calc: (B, C, p) => { const e = ema(C, p.n); return { hist: B.map((b, i) => e[i] != null ? b.h - e[i] : null), levels: [0] }; } },
+  bears: { name: 'Bears Power', pane: 1, p: { n: 13 }, c: ['#f0634b'], calc: (B, C, p) => { const e = ema(C, p.n); return { hist: B.map((b, i) => e[i] != null ? b.l - e[i] : null), levels: [0] }; } },
+  dem:   { name: 'DeMarker', pane: 1, p: { n: 14 }, c: ['#c084fc'], calc: (B, C, p) => ({ lines: [{ v: demarker(B, p.n), ci: 0 }], levels: [0.3, 0.7], range: [0, 1] }) },
+  osma:  { name: 'OsMA', pane: 1, p: { f: 12, s: 26, g: 9 }, c: ['#009af9'], calc: (B, C, p) => ({ hist: macd(C, p.f, p.s, p.g).h, levels: [0] }) },
+  vortex: { name: 'Vortex', pane: 1, p: { n: 14 }, c: ['#2fbf8c', '#f0634b'], cn: ['VI +', 'VI −'], calc: (B, C, p) => { const r = vortexCalc(B, p.n); return { lines: [{ v: r.vp, ci: 0 }, { v: r.vm, ci: 1 }], levels: [1] }; } },
+  trix:  { name: 'TRIX', pane: 1, p: { n: 15 }, c: ['#f2b84b'], calc: (B, C, p) => ({ lines: [{ v: trixCalc(C, p.n), ci: 0 }], levels: [0] }) },
+};
+const PLABEL = { n: 'Période', m: 'Multiplicateur', s: 'Pas', f: 'Rapide', g: 'Signal', k: 'Lissage K', d: 'Lissage D', a: 'Période 1', b: 'Période 2', c: 'Période 3', pct: 'Écart (%)' };
+const PLABEL_X = { ichi: { a: 'Tenkan', b: 'Kijun', c: 'Senkou B' }, alli: { a: 'Mâchoire', b: 'Dents', c: 'Lèvres' }, macd: { f: 'Rapide', s: 'Lent', g: 'Signal' }, sar: { s: 'Pas', m: 'Maximum' } };
+
+/* ================= État ================= */
+const S = {
+  sym: 'AED/CNY OTC', tf: 60, ctype: 'candles', V: 90, off: 0, yMult: 1, magnet: true, theme: 'light', tool: 'cursor',
+  sel: null, pending: null, measure: null, cross: null, favs: [], wlType: 'all', wlCat: 'all', inds: [], draw: {}, indFavs: [], timer: true, auto: true, upCol: null, downCol: null, showCol: false, tfTab: 'tf',
+  cfg: { mode: CFG.RELAY_URL ? 'relay' : 'sim', url: CFG.RELAY_URL || '' },
+};
+let uid = 1; const nid = () => 'i' + (uid++) + Math.random().toString(36).slice(2, 5);
+const store = {}, last = {}, first = {}, spark = {}, sparkT = {}, info = {};
+let feed = null, raf = 0, G = null, legendKey = '', saveT = 0;
+const calcCache = new Map();
+const META = {}, lastT = {}; let ASSETS = [], wlVisible = new Set(), subT = 0, io = null;
+const SRV = { ok: false }; let lastAlertSig = '';
+const CATS = { currency: 'Devises', crypto: 'Crypto', commodity: 'Matières', stock: 'Actions', index: 'Indices', other: 'Autres' };
+const FLAGS = { EUR: '🇪🇺', USD: '🇺🇸', GBP: '🇬🇧', JPY: '🇯🇵', AUD: '🇦🇺', CAD: '🇨🇦', CHF: '🇨🇭', NZD: '🇳🇿', CLP: '🇨🇱', TRY: '🇹🇷', MXN: '🇲🇽', BRL: '🇧🇷', ZAR: '🇿🇦', SGD: '🇸🇬', HKD: '🇭🇰', NOK: '🇳🇴', SEK: '🇸🇪', CNY: '🇨🇳', INR: '🇮🇳', AED: '🇦🇪', SAR: '🇸🇦', EGP: '🇪🇬', KES: '🇰🇪', NGN: '🇳🇬', COP: '🇨🇴', ARS: '🇦🇷', RUB: '🇷🇺', PLN: '🇵🇱' };
+const simMeta = a => ({ s: a.s, name: a.s, otc: true, payout: 90, cat: /BTC/.test(a.s) ? 'crypto' : /XAU/.test(a.s) ? 'commodity' : 'currency', active: true });
+function askNotif() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
+function notify(m) { try { if ('Notification' in window && Notification.permission === 'granted') new Notification('LEGIT VIEWS', { body: m }); } catch (e) {} }
+
+const KEY = 'chart-studio-miniapp-v1', KEYK = 'chart-studio-key';
+const getKey = () => { try { return localStorage.getItem(KEYK) || ''; } catch (e) { return ''; } };
+const setKey = v => { try { if (v) localStorage.setItem(KEYK, v); else localStorage.removeItem(KEYK); } catch (e) {} };
+/* clé d'accès pour Chrome/Safari : ouvrir la page une fois avec #k=TA_CLE, elle est retenue puis effacée de l'adresse. Aucun champ à remplir. */
+try { const m = /[#&]k=([^&]+)/.exec(location.hash); if (m) { setKey(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {}
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    syncAlerts();
+    try { localStorage.setItem(KEY, JSON.stringify({ sym: S.sym, tf: S.tf, ctype: S.ctype, V: S.V, magnet: S.magnet, theme: S.theme, favs: S.favs, indFavs: S.indFavs, timer: S.timer, auto: S.auto, upCol: S.upCol, downCol: S.downCol, inds: S.inds, draw: S.draw, bot: BOT.cfg, cfg: { mode: S.cfg.mode, url: CFG.RELAY_URL ? '' : S.cfg.url } })); } catch (e) {}
+  }, 300);
+}
+function load() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  S.inds = [];
+  if (!d) return;
+  for (const k of ['sym', 'tf', 'ctype', 'V', 'magnet', 'theme']) if (d[k] != null) S[k] = d[k];
+  if (!TFS.some(x => x[0] === S.tf)) S.tf = 60;
+  if (Array.isArray(d.favs)) S.favs = d.favs.filter(x => typeof x === 'string');
+  if (Array.isArray(d.indFavs)) S.indFavs = d.indFavs.filter(x => IND[x]);
+  if (typeof d.timer === 'boolean') S.timer = d.timer; if (typeof d.auto === 'boolean') S.auto = d.auto;
+  for (const k of ['upCol', 'downCol']) if (/^#[0-9a-f]{6}$/i.test(d[k] || '')) S[k] = d[k];
+  if (S.ctype === 'hollow' || S.ctype === 'area') { /* gardés */ }
+  if (Array.isArray(d.inds)) S.inds = d.inds.filter(i => IND[i.type]);
+  if (d.draw && typeof d.draw === 'object') S.draw = d.draw;
+  if (d.bot && typeof d.bot === 'object') { for (const k of ['zones', 'alerts', 'filt']) if (typeof d.bot[k] === 'boolean') BOT.cfg[k] = d.bot[k]; if (d.bot.max >= 2 && d.bot.max <= 6) BOT.cfg.max = d.bot.max | 0; }
+  if (d.cfg && !CFG.RELAY_URL && /^wss?:\/\//i.test(d.cfg.url || '')) { S.cfg.url = d.cfg.url; S.cfg.mode = d.cfg.mode === 'relay' ? 'relay' : 'sim'; }
+}
+function mkInd(type) { const d = IND[type]; return { id: nid(), type, on: true, p: { ...d.p }, cols: [...d.c], w: 1.5 }; }
+const curList = () => ASSETS.map(a => a.s);
+const digs = s => info[s] ? info[s].dig : (last[s] >= 1000 ? 2 : last[s] >= 100 ? 3 : last[s] >= 10 ? 4 : 5);
+
+/* ================= Flux de données ================= */
+const agg = (bars, tf) => { const out = []; let cur = null; for (const b of bars) { const k = Math.floor(b.t / tf) * tf; if (cur && cur.t === k) { if (b.h > cur.h) cur.h = b.h; if (b.l < cur.l) cur.l = b.l; cur.c = b.c; } else { cur = { t: k, o: b.o, h: b.h, l: b.l, c: b.c }; out.push(cur); } } return out; };
+
+class SimFeed {
+  constructor() { this.h = new Set(); this.st = {}; SIM.forEach(a => { info[a.s] = { dig: a.dig }; this.st[a.s] = { a, p: a.base * (1 + (Math.random() - .5) * 0.002), drift: 0, sec: null, min: null }; }); }
+  on(f) { this.h.add(f); } emit(m) { this.h.forEach(f => f(m)); }
+  step(a, p, drift, k, rev) { return p * (1 + drift + (a.base - p) / a.base * 0.0004 * rev + a.vol * k * gauss()); }
+  start() { this.timer = setInterval(() => this.tick(), 250); setTimeout(() => { this.emit({ type: 'status', st: 'ok', text: 'Simulation' }); this.emit({ type: 'assets', list: SIM.map(simMeta) }); }, 0); }
+  stop() { clearInterval(this.timer); }
+  gen(s) {
+    const o = this.st[s]; if (o.sec) return o; const a = o.a, now = Math.floor(Date.now() / 1000), N = 7200, M = 43200;
+    const sec = new Array(N); let p = o.p;
+    for (let i = N - 1; i >= 0; i--) { const c = p; let hi = c, lo = c, q = c; for (let k = 0; k < 2; k++) { q = this.step(a, q, 0, 0.7, 1); if (q > hi) hi = q; if (q < lo) lo = q; } sec[i] = { t: now - (N - 1 - i), o: q, h: hi, l: lo, c }; p = q; }
+    const tm0 = Math.floor(sec[0].t / 60) * 60, min = new Array(M);
+    for (let i = 0; i < M; i++) { const c = p; let hi = c, lo = c, q = c; for (let k = 0; k < 3; k++) { q = this.step(a, q, 0, 3.1, 40); if (q > hi) hi = q; if (q < lo) lo = q; } min[M - 1 - i] = { t: tm0 - 60 * (i + 1), o: q, h: hi, l: lo, c }; p = q; }
+    o.sec = sec; o.min = min; return o;
+  }
+  tick() {
+    const ms = Date.now(), sec = Math.floor(ms / 1000);
+    for (const s in this.st) {
+      const o = this.st[s]; if (Math.random() < 0.025) o.drift = (Math.random() - .5) * o.a.vol * 0.5;
+      o.p = this.step(o.a, o.p, o.drift, 0.35, 1);
+      if (o.sec) { const L = o.sec[o.sec.length - 1]; if (L.t === sec) { L.c = o.p; if (o.p > L.h) L.h = o.p; if (o.p < L.l) L.l = o.p; } else { o.sec.push({ t: sec, o: L.c, h: Math.max(L.c, o.p), l: Math.min(L.c, o.p), c: o.p }); if (o.sec.length > 12000) o.sec.splice(0, 2000); } }
+      this.emit({ type: 'tick', s, p: o.p, t: ms });
+    }
+  }
+  history(s, tf, n) {
+    const o = this.gen(s); let bars;
+    if (tf < 60) bars = agg(o.sec, tf); else { bars = o.min.concat(agg(o.sec, 60)); if (tf > 60) bars = agg(bars, tf); }
+    return Promise.resolve(bars.slice(-n));
+  }
+  subscribe() {}
+}
+
+class RelayFeed {
+  constructor(url) { this.url = url; this.h = new Set(); this.pend = {}; this.rid = 0; this.subs = []; this.alive = true; this.tries = 0; this.ready = false; }
+  on(f) { this.h.add(f); } emit(m) { this.h.forEach(f => f(m)); }
+  start() { this.open(); }
+  stop() { this.alive = false; clearTimeout(this.rt); clearInterval(this.pg); try { this.ws && this.ws.close(); } catch (e) {} }
+  open() {
+    this.emit({ type: 'status', st: 'wait', text: 'Connexion…' });
+    let ws; try { ws = new WebSocket(this.url); } catch (e) { this.emit({ type: 'status', st: 'err', text: 'Adresse invalide' }); return; }
+    this.ws = ws; this.ready = false;
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', init: TG ? TG.initData : '', key: getKey() }));
+    ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } this.recv(m); };
+    ws.onclose = ev => {
+      this.ready = false; clearInterval(this.pg); if (!this.alive) return;
+      if (ev.code === 4401 || ev.code === 4403) { this.emit({ type: 'status', st: 'err', text: ev.code === 4401 ? (TG && TG.initData ? 'Accès refusé' : 'Accès refusé · clé ?') : 'Origine refusée' }); return; }
+      this.emit({ type: 'status', st: 'err', text: 'Reconnexion…' }); this.rt = setTimeout(() => this.open(), Math.min(15000, 1000 * Math.pow(2, this.tries++)));
+    };
+    ws.onerror = () => {};
+  }
+  recv(m) {
+    if (m.type === 'ready') {
+      this.ready = true; this.tries = 0; clearInterval(this.pg); this.pg = setInterval(() => this.send({ type: 'ping' }), 25000);
+      this.emit({ type: 'status', st: 'ok', text: m.kind === 'real' ? 'Pocket Option · réel' : m.kind === 'demo' ? 'Pocket Option · démo' : 'Relais · test' });
+      this.emit({ type: 'ready', assets: m.assets || [] });
+    }
+    else if (m.type === 'assets' || m.type === 'ticks' || m.type === 'alert_hit') this.emit(m);
+    else if (m.type === 'history') { const r = this.pend[m.rid]; if (r) { delete this.pend[m.rid]; r(m); } }
+    else if (m.type === 'error') this.emit({ type: 'status', st: 'err', text: m.message || 'Erreur' });
+  }
+  send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  setSubs(a) { this.subs = a; if (this.ready) this.send({ type: 'subs', symbols: a }); }
+  history(s, tf, n) {
+    return new Promise(res => {
+      const go = () => { const rid = ++this.rid; this.pend[rid] = m => { if (m.dig) info[s] = { dig: m.dig }; res(m.bars || []); }; this.send({ type: 'history', rid, s, tf, n }); setTimeout(() => { if (this.pend[rid]) { delete this.pend[rid]; res([]); } }, 15000); };
+      if (this.ready) go(); else { const t = setInterval(() => { if (this.ready) { clearInterval(t); go(); } else if (!this.alive) { clearInterval(t); res([]); } }, 300); }
+    });
+  }
+}
+
+function onMsg(m) {
+  if (m.type === 'tick') onTick(m);
+  else if (m.type === 'ticks') m.list.forEach(r => onTick({ s: r[0], p: r[1], t: r[2] }));
+  else if (m.type === 'status') setFeed(m.st, m.text);
+  else if (m.type === 'ready') { SRV.ok = true; setAssets(m.assets || []); lastAlertSig = ''; syncAlerts(); syncSubs(); }
+  else if (m.type === 'assets') setAssets(m.list || []);
+  else if (m.type === 'alert_hit') alertHit(m);
+}
+function setFeed(st, text) { if (st !== 'ok' && S.cfg.mode === 'relay') SRV.ok = false; $('#feedDot').className = 'dot ' + st; $('#feedTxt').textContent = text; }
+
+function ensure(s, tf) {
+  if (!s || !feed || (S.cfg.mode === 'relay' && !META[s])) return;
+  const per = store[s] = store[s] || {};
+  if (per[tf]) return;
+  per[tf] = [];
+  const f = feed;
+  f.history(s, tf, 600).then(h => {
+    if (f !== feed) return;
+    if (!h.length && !(per[tf] && per[tf].length)) setTimeout(() => { if (per[tf] && per[tf].length < 2) delete per[tf]; }, 4000);
+    const ex = per[tf], cut = ex.length ? ex[0].t : Infinity;
+    /* fusion sans trou : la bougie en cours garde l'ouverture de l'historique (ou la clôture de la précédente), comme sur Pocket Option */
+    const head = h.filter(b => b.t < cut), hb = h.find(b => b.t === cut);
+    if (ex.length) { const e = ex[0], o = hb ? hb.o : (head.length ? head[head.length - 1].c : e.o); ex[0] = { t: e.t, o, h: Math.max(e.h, o, hb ? hb.h : -Infinity), l: Math.min(e.l, o, hb ? hb.l : Infinity), c: e.c }; }
+    per[tf] = head.concat(ex);
+    if (s === S.sym && tf === S.tf) requestDraw();
+  }).catch(() => {});
+}
+
+function onTick({ s, p, t }) {
+  p = +p; if (!(p > 0) || !s) return; if (t < 1e11) t *= 1000;
+  lastT[s] = Date.now();
+  const prev = last[s]; last[s] = p; if (!(s in first)) first[s] = p;
+  const sec = Math.floor(t / 1000);
+  if (sparkT[s] !== sec) { sparkT[s] = sec; const a = spark[s] = spark[s] || []; a.push(p); if (a.length > 70) a.shift(); }
+  const per = store[s];
+  if (per) for (const k in per) {
+    const tf = +k, bars = per[k], b = Math.floor(sec / tf) * tf, L = bars[bars.length - 1];
+    if (L && L.t === b) { L.c = p; if (p > L.h) L.h = p; if (p < L.l) L.l = p; }
+    else if (!L || b > L.t) { const o = L ? L.c : p; bars.push({ t: b, o, h: Math.max(o, p), l: Math.min(o, p), c: p }); if (bars.length > 2500) { bars.splice(0, 300); if (s === S.sym) S.cross = null; } }
+  }
+  const al = S.draw[s]; if (al && prev != null) al.forEach(d => { if (d.type === 'alert' && !d.trig && !SRV.ok && (d.pts[0].p - prev) * (d.pts[0].p - p) <= 0) { d.trig = true; const am = 'Alerte : ' + pretty(s) + ' a atteint ' + d.pts[0].p.toFixed(digs(s)); toast(am, 'alert'); beep(); notify(am); save(); } });
+  if (s === S.sym) { requestDraw(); }
+}
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.setValueAtTime(.12, a.currentTime); o.start(); o.stop(a.currentTime + .25); } catch (e) {} }
+function toast(msg, cls) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (cls ? ' ' + cls : ''); t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 3800); }
+
+function connect() {
+  if (feed) feed.stop();
+  Object.keys(store).forEach(k => delete store[k]); [last, first, spark, sparkT, lastT, info].forEach(o => Object.keys(o).forEach(k => delete o[k]));
+  calcCache.clear(); S.off = 0; S.cross = null; SRV.ok = false; lastAlertSig = '';
+  ASSETS = []; Object.keys(META).forEach(k => delete META[k]);
+  if (S.cfg.mode === 'relay' && !/^wss?:\/\//i.test(S.cfg.url || '')) S.cfg.mode = 'sim';
+  feed = S.cfg.mode === 'relay' ? new RelayFeed(S.cfg.url) : new SimFeed();
+  feed.on(onMsg); feed.start();
+  rebuildWL(); refreshHead(); requestDraw(); save();
+}
+
+/* ================= Rendu du graphique ================= */
+const colors = () => { const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim(); const o = { bg: g('--bg'), panel: g('--panel'), raised: g('--raised'), fg: g('--fg'), muted: g('--muted'), up: g('--up'), down: g('--down'), accent: g('--accent'), amber: g('--amber'), grid: g('--grid'), line: g('--line'), pline: g('--pline') || '#6b7b99' }; if (S.upCol) o.up = S.upCol; if (S.downCol) o.down = S.downCol; return o; };
+const niceStep = raw => { const e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e; };
+function requestDraw() { if (!raf) raf = requestAnimationFrame(draw); }
+function getInd(inst, B, C) {
+  const key = S.sym + '|' + S.tf + '|' + B.length + '|' + (B[B.length - 1].rc != null ? B[B.length - 1].rc : B[B.length - 1].c) + '|' + B[0].t + '|' + JSON.stringify(inst.p);
+  const c = calcCache.get(inst.id); if (c && c.k === key) return c.r;
+  let r; try { r = IND[inst.type].calc(B, C, inst.p); } catch (e) { r = {}; }
+  calcCache.set(inst.id, { k: key, r }); return r;
+}
+const fmtV = (v, d) => v == null ? '–' : Math.abs(v) >= 1000 ? v.toFixed(2) : v.toFixed(d);
+
+let DPRCAP = 2, ftAvg = 8, lastFrameT = 0;
+/* animation fluide : la dernière bougie glisse vers le dernier prix reçu (comme sur Pocket Option) */
+const ANIM = { sym: '', tf: 0, t: 0, v: null };
+function smoothBars(sym, bars) {
+  if (!bars || !bars.length) return bars;
+  const L = bars[bars.length - 1], now = performance.now();
+  if (ANIM.sym !== sym || ANIM.tf !== S.tf || ANIM.t0 !== L.t || ANIM.v == null) { ANIM.sym = sym; ANIM.tf = S.tf; ANIM.t0 = L.t; ANIM.v = L.c; ANIM.t = now; return bars; }
+  const dt = Math.min(.1, (now - ANIM.t) / 1000); ANIM.t = now;
+  const d = L.c - ANIM.v;
+  if (Math.abs(d) < Math.abs(L.c) * 1e-9) { ANIM.v = L.c; return bars; }
+  ANIM.v += d * Math.min(1, dt * 12);
+  requestDraw();
+  const v = ANIM.v, out = bars.slice(); out[out.length - 1] = { t: L.t, o: L.o, h: Math.max(L.h, v), l: Math.min(L.l, v), c: v, rc: L.c };
+  return out;
+}
+function draw() {
+  raf = 0;
+  const f0 = performance.now(); if (lastFrameT) { const g = f0 - lastFrameT; if (g < 400) ftAvg += (g - ftAvg) * .05; } lastFrameT = f0;
+  if (ftAvg > 30 && DPRCAP > 1.25) { DPRCAP = Math.max(1, DPRCAP - .25); ftAvg = 16; }
+  const cv = $('#cv'), ctx = cv.getContext('2d'), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, DPRCAP);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const C = colors(), sym = S.sym; let bars = sym && store[sym] && store[sym][S.tf]; bars = smoothBars(sym, bars);
+  ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  if (!bars || !bars.length) {
+    if (sym) ensure(sym, S.tf);
+    G = null; ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.font = '13px "Noto Sans", system-ui, sans-serif';
+    ctx.fillText(!sym ? 'En attente des premiers prix de ton serveur…' : 'Chargement des bougies…', W / 2, H / 2); setLegend('', ''); return;
+  }
+  const dig = digs(sym), tf = S.tf, len = bars.length, padR = 66, padB = 22, padT = 64, plotW = W - padR;
+  const closes = bars.map(b => b.c);
+  const active = S.inds.filter(i => i.on), subsI = active.filter(i => IND[i.type].pane);
+  const total = H - padT - padB; let sh = subsI.length ? clamp(total * 0.2, 64, 130) : 0; if (subsI.length * sh > total * 0.6) sh = total * 0.6 / subsI.length;
+  const mainH = total - sh * subsI.length;
+  const pad = active.some(i => i.type === 'ichi') ? 30 : 8, V = S.V, slots = V + pad, cw = plotW / slots;
+  S.off = clamp(S.off, 0, Math.max(0, len - Math.floor(V / 2)));
+  const end = len - 1 - Math.round(S.off), start = end - V + 1, iA = Math.max(0, start), iB = Math.min(end, len - 1), iMax = start + slots - 1;
+  const D = S.ctype === 'ha' ? heikin(bars) : bars;
+  const res = active.map(inst => ({ inst, r: getInd(inst, bars, closes) }));
+  const X = i => (i - start + .5) * cw;
+
+  let hi = -Infinity, lo = Infinity;
+  for (let i = iA; i <= iB; i++) { if (D[i].h > hi) hi = D[i].h; if (D[i].l < lo) lo = D[i].l; }
+  res.filter(o => !IND[o.inst.type].pane).forEach(({ r }) => {
+    (r.lines || []).forEach(l => { if (l.nofit) return; for (let i = iA; i <= iB && i < l.v.length; i++) { const v = l.v[i]; if (v != null) { if (v > hi) hi = v; if (v < lo) lo = v; } } });
+    if (r.trend) for (let i = iA; i <= iB; i++) { const v = r.trend.v[i]; if (v != null) { if (v > hi) hi = v; if (v < lo) lo = v; } }
+  });
+  if (!(hi > lo)) { hi += 1e-6; lo -= 1e-6; }
+  const mg = (hi - lo) * 0.1; hi += mg; lo -= mg;
+  const ctr = (hi + lo) / 2, half = (hi - lo) / 2 * S.yMult; hi = ctr + half; lo = ctr - half;
+  const Y = p => padT + (hi - p) / (hi - lo) * mainH;
+
+  /* géométrie partagée avec les interactions */
+  G = { W, H, plotW, padT, padB, mainH, cw, start, end, len, bars, tf, dig, iA, iB, hi, lo,
+    fiToX: fi => (fi - start + .5) * cw, xToFi: x => start + x / cw - .5, pToY: Y, yToP: y => hi - (y - padT) / mainH * (hi - lo),
+    timeToFi(t) { const B = bars, L = B.length; if (t <= B[0].t) return (t - B[0].t) / tf; if (t >= B[L - 1].t) return L - 1 + (t - B[L - 1].t) / tf; let a = 0, b = L - 1; while (b - a > 1) { const m = (a + b) >> 1; if (B[m].t <= t) a = m; else b = m; } return a + (t - B[a].t) / ((B[a + 1].t - B[a].t) || tf); },
+    fiToTime(fi) { const B = bars, L = B.length, i = Math.floor(fi); if (i < 0) return B[0].t + fi * tf; if (i >= L - 1) return B[L - 1].t + (fi - (L - 1)) * tf; return B[i].t + (fi - i) * (B[i + 1].t - B[i].t); },
+  };
+  const sx = pt => G.fiToX(G.timeToFi(pt.t)), sy = pt => Y(pt.p);
+
+  /* grille + axe des prix */
+  ctx.save(); ctx.beginPath(); ctx.rect(0, padT, plotW, mainH); ctx.clip();
+  const st = niceStep((hi - lo) / 6); ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+  for (let v = Math.ceil(lo / st) * st; v < hi; v += st) { const y = Math.round(Y(v)) + .5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke(); }
+  for (let i = iA; i <= iB; i++) if (i % Math.max(1, Math.ceil(96 / cw)) === 0) { const x = Math.round(X(i)) + .5; ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + mainH); ctx.stroke(); }
+
+  const colOf = (inst, ci) => inst.cols[ci] || inst.cols[0];
+  const trace = (arr, col, w, a) => { ctx.beginPath(); let on = false; for (let i = iA; i <= Math.min(iMax, arr.length - 1); i++) { const v = arr[i]; if (v == null) { on = false; continue; } const x = X(i), y = Y(v); if (!on) { ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y); } ctx.strokeStyle = col; ctx.globalAlpha = a || 1; ctx.lineWidth = w || 1.5; ctx.stroke(); ctx.globalAlpha = 1; };
+
+  /* remplissages (Bollinger, nuage Ichimoku) */
+  res.filter(o => !IND[o.inst.type].pane && o.r.fill).forEach(({ inst, r }) => {
+    const f = r.fill, A = r.lines[f.a].v, B2 = r.lines[f.b].v;
+    let seg = null; const flush = () => { if (!seg) return; ctx.beginPath(); seg.pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let k = seg.pts2.length - 1; k >= 0; k--) ctx.lineTo(seg.pts2[k][0], seg.pts2[k][1]); ctx.closePath(); ctx.fillStyle = seg.col + '26'; ctx.fill(); seg = null; };
+    for (let i = iA; i <= Math.min(iMax, A.length - 1, B2.length - 1); i++) {
+      if (A[i] == null || B2[i] == null) { flush(); continue; }
+      const col = f.ci2 != null ? colOf(inst, A[i] >= B2[i] ? f.ci : f.ci2) : colOf(inst, f.ci);
+      if (seg && seg.col !== col) flush();
+      if (!seg) seg = { col, pts: [], pts2: [] };
+      seg.pts.push([X(i), Y(A[i])]); seg.pts2.push([X(i), Y(B2[i])]);
+    }
+    flush();
+  });
+
+  ctx.save(); ctx.font = '800 ' + clamp(plotW / 11, 22, 54) + 'px "Noto Sans", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = C.fg; ctx.globalAlpha = .045; ctx.fillText('LEGIT VIEWS', plotW / 2, padT + mainH / 2); ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace';
+  /* série de prix */
+  const bw = Math.max(1, Math.floor(cw * 0.7));
+  if (S.ctype === 'line' || S.ctype === 'area') {
+    ctx.beginPath(); for (let i = iA; i <= iB; i++) { const x = X(i), y = Y(D[i].c); i === iA ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 1.8; ctx.stroke();
+    if (S.ctype === 'area') { ctx.lineTo(X(iB), padT + mainH); ctx.lineTo(X(iA), padT + mainH); ctx.closePath(); const gr = ctx.createLinearGradient(0, padT, 0, padT + mainH); gr.addColorStop(0, C.accent + '44'); gr.addColorStop(1, C.accent + '00'); ctx.fillStyle = gr; ctx.fill(); }
+  } else {
+    for (let i = iA; i <= iB; i++) {
+      const b = D[i], up = b.c >= b.o, col = up ? C.up : C.down, x = Math.round(X(i)) + .5; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+      if (S.ctype === 'bars') { ctx.beginPath(); ctx.moveTo(x, Y(b.h)); ctx.lineTo(x, Y(b.l)); ctx.moveTo(x - bw / 2, Y(b.o)); ctx.lineTo(x, Y(b.o)); ctx.moveTo(x, Y(b.c)); ctx.lineTo(x + bw / 2, Y(b.c)); ctx.stroke(); continue; }
+      ctx.lineCap = 'round'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(x, Y(b.h)); ctx.lineTo(x, Y(b.l)); ctx.stroke(); ctx.lineWidth = 1;
+      const yo = Y(b.o), yc = Y(b.c), top = Math.min(yo, yc), hgt = Math.max(1.5, Math.abs(yc - yo)), bx = Math.round(x - bw / 2), rad = Math.min(bw * .3, 3, hgt / 2);
+      ctx.beginPath(); ctx.roundRect(bx, top, bw, hgt, rad);
+      if (S.ctype === 'hollow' && up) { ctx.fillStyle = C.panel; ctx.fill(); ctx.stroke(); } else ctx.fill();
+    }
+  }
+
+  { let mxI = iA, mnI = iA; for (let i = iA; i <= iB; i++) { if (D[i].h > D[mxI].h) mxI = i; if (D[i].l < D[mnI].l) mnI = i; }
+    const tag = (i, p, below) => { const x = clamp(X(i), 30, plotW - 30), y = Y(p) + (below ? 14 : -14), t = p.toFixed(dig), w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(120,134,160,.92)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, x, y + .5); ctx.textAlign = 'left'; };
+    if (iB > iA) { tag(mxI, D[mxI].h, false); tag(mnI, D[mnI].l, true); } }
+  /* indicateurs de superposition */
+  res.filter(o => !IND[o.inst.type].pane).forEach(({ inst, r }) => {
+    (r.lines || []).forEach(l => trace(l.v, colOf(inst, l.ci), (l.w || 1.5) * ((inst.w || 1.5) / 1.5), l.a));
+    if (r.trend) { const T = r.trend; for (let i = Math.max(iA, 1); i <= iB; i++) { if (T.v[i] == null || T.v[i - 1] == null || T.dir[i] !== T.dir[i - 1]) continue; ctx.beginPath(); ctx.moveTo(X(i - 1), Y(T.v[i - 1])); ctx.lineTo(X(i), Y(T.v[i])); ctx.strokeStyle = colOf(inst, T.dir[i] === 1 ? 0 : 1); ctx.lineWidth = 1.6; ctx.stroke(); } }
+    if (r.dots) for (let i = iA; i <= iB; i++) { const v = r.dots[i]; if (v == null) continue; ctx.beginPath(); ctx.arc(X(i), Y(v), 1.7, 0, 6.3); ctx.fillStyle = v < bars[i].c ? C.up : C.down; ctx.fill(); }
+  });
+
+  /* dessins de l'utilisateur */
+  const list = (S.draw[sym] || []).slice(); if (S.pending) list.push(S.pending); if (S.measure) list.push(S.measure);
+  list.forEach(d => drawShape(ctx, d, C, sx, sy, plotW, padT, mainH, dig));
+  botLayer(ctx, C, sx, sy, plotW, padT, mainH, dig);
+  ctx.restore();
+
+  /* étiquettes de prix */
+  ctx.fillStyle = C.muted; ctx.textAlign = 'left';
+  for (let v = Math.ceil(lo / st) * st; v < hi; v += st) { const y = Y(v); if (y > padT + 8 && y < padT + mainH - 8) ctx.fillText(v.toFixed(dig), plotW + 7, y); }
+  (S.draw[sym] || []).forEach(d => { if (d.type !== 'hline' && d.type !== 'alert') return; const y = clamp(Y(d.pts[0].p), padT + 8, padT + mainH - 8); ctx.fillStyle = d.col; ctx.fillRect(plotW + 1, y - 9, padR - 2, 18); ctx.fillStyle = '#071018'; ctx.fillText(d.pts[0].p.toFixed(dig), plotW + 5, y + 1); });
+
+  { const lb = bars[len - 1], yc = clamp(Y(lb.c), padT + 14, padT + mainH - (S.timer ? 42 : 14));
+    ctx.save(); ctx.strokeStyle = C.pline; ctx.globalAlpha = .85; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Math.round(yc) + .5); ctx.lineTo(plotW, Math.round(yc) + .5); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.pline; ctx.beginPath(); ctx.roundRect(plotW + 2, yc - 10, padR - 4, 20, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(lb.c.toFixed(dig), plotW + 7, yc + .5);
+    if (S.timer) { const rem = tf - (Date.now() / 1000 % tf), tl = TFS.find(x => x[0] === tf)[1]; ctx.fillStyle = C.pline; ctx.globalAlpha = .85; ctx.beginPath(); ctx.roundRect(plotW + 2, yc + 12, padR - 4, 28, 6); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = '600 9.5px "JetBrains Mono", monospace'; ctx.fillText(tl, plotW + 7, yc + 21); ctx.fillText(mmss(rem), plotW + 7, yc + 33); }
+    ctx.restore(); }
+
+  /* sous-graphiques */
+  subsI.forEach(({ }, n) => {
+    const { inst, r } = res.find(o => o.inst === subsI[n]); const top = padT + mainH + n * sh;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top, plotW, sh); ctx.clip();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, top + .5); ctx.lineTo(W, top + .5); ctx.stroke();
+    let a, b; if (r.range) [a, b] = r.range; else { a = Infinity; b = -Infinity; const upd = v => { if (v != null) { if (v < a) a = v; if (v > b) b = v; } }; for (let i = iA; i <= iB; i++) { (r.lines || []).forEach(l => upd(l.v[i])); if (r.hist) upd(r.hist[i]); } (r.levels || []).forEach(upd); if (!(b > a)) { a -= 1; b += 1; } const m2 = (b - a) * .1; a -= m2; b += m2; }
+    const y2 = v => top + 6 + (b - v) / (b - a) * (sh - 12);
+    ctx.strokeStyle = C.grid; (r.levels || []).forEach(v => { const y = Math.round(y2(v)) + .5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke(); });
+    if (r.hist) { const w2 = Math.max(1, Math.floor(cw * .6)); for (let i = iA; i <= iB; i++) { const v = r.hist[i]; if (v == null) continue; ctx.fillStyle = (v >= 0 ? C.up : C.down) + 'aa'; const y0 = y2(0), y1 = y2(v); ctx.fillRect(Math.round(X(i) - w2 / 2), Math.min(y0, y1), w2, Math.max(1, Math.abs(y1 - y0))); } }
+    (r.lines || []).forEach(l => { ctx.beginPath(); let on = false; for (let i = iA; i <= Math.min(iB, l.v.length - 1); i++) { const v = l.v[i]; if (v == null) { on = false; continue; } if (!on) { ctx.moveTo(X(i), y2(v)); on = true; } else ctx.lineTo(X(i), y2(v)); } ctx.strokeStyle = colOf(inst, l.ci); ctx.lineWidth = 1.4 * ((inst.w || 1.5) / 1.5); ctx.stroke(); });
+    ctx.restore();
+    ctx.fillStyle = C.muted; ctx.textAlign = 'left'; (r.levels || []).forEach(v => { const y = y2(v); if (y > top + 6 && y < top + sh - 4) ctx.fillText(String(v), plotW + 7, y); });
+    ctx.fillText(IND[inst.type].name, 8, top + 10);
+  });
+
+  /* axe du temps */
+  const every = Math.max(1, Math.ceil(84 / cw)); ctx.fillStyle = C.muted; ctx.textAlign = 'center'; let prevDay = '';
+  for (let i = iA; i <= iB; i++) if (i % every === 0) { const t = bars[i].t, day = dm(t); let txt = tf >= 86400 ? day : (day !== prevDay && prevDay ? day : hm(t, tf < 60)); prevDay = day; ctx.fillText(txt, X(i), H - padB / 2 + 1); }
+
+  /* repère (crosshair) */
+  let idx = null;
+  if (S.cross && S.cross.x < plotW && S.cross.y < H - padB) {
+    idx = clamp(Math.round(G.xToFi(S.cross.x)), 0, len - 1); const b = D[idx], cx = Math.round(X(idx)) + .5, cy = Math.round(S.cross.y) + .5;
+    if (idx >= iA && idx <= iB) {
+      ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, H - padB); ctx.moveTo(0, cy); ctx.lineTo(plotW, cy); ctx.stroke(); ctx.setLineDash([]);
+      if (S.cross.y < padT + mainH) { ctx.fillStyle = C.raised; ctx.fillRect(plotW + 1, cy - 9, padR - 2, 18); ctx.fillStyle = C.fg; ctx.textAlign = 'left'; ctx.fillText(G.yToP(S.cross.y).toFixed(dig), plotW + 5, cy); }
+      const tt = fullTime(b.t, tf), tw = ctx.measureText(tt).width + 12; ctx.fillStyle = C.raised; ctx.fillRect(clamp(cx - tw / 2, 0, plotW - tw), H - padB, tw, padB - 1); ctx.fillStyle = C.fg; ctx.textAlign = 'center'; ctx.fillText(tt, clamp(cx, tw / 2, plotW - tw / 2), H - padB / 2 + 1);
+    } else idx = null;
+  }
+
+  /* légende */
+  const li = idx != null ? idx : len - 1, sb = D[li], chg = (sb.c - sb.o) / sb.o * 100, cc = sb.c >= sb.o ? 'win' : 'lose';
+  const head = `<b>${esc(pretty(sym))}</b><span class="mut">${TFS.find(x => x[0] === tf)[1]}</span><span class="num mut">O <span class="${cc}">${sb.o.toFixed(dig)}</span> H <span class="${cc}">${sb.h.toFixed(dig)}</span> L <span class="${cc}">${sb.l.toFixed(dig)}</span> C <span class="${cc}">${sb.c.toFixed(dig)}</span> <span class="${cc}">${chg >= 0 ? '+' : ''}${chg.toFixed(3)}%</span></span>`;
+  const chips = res.map(({ inst, r }) => {
+    const vals = []; (r.lines || []).forEach(l => vals.push(l.v[li])); if (r.hist) vals.push(r.hist[li]); if (r.trend) vals.push(r.trend.v[li]); if (r.dots) vals.push(r.dots[li]);
+    const ps = Object.values(inst.p).join(', '), shown = vals.filter(v => v != null).slice(0, 3).map(v => fmtV(v, IND[inst.type].pane ? 2 : dig)).join(' ');
+    return `<span class="lg" data-edit="${inst.id}"><i style="background:${esc(inst.cols[0])}"></i>${esc(IND[inst.type].name)} <span class="mut">${esc(ps)}</span> <span class="num">${shown}</span><button data-rm="${inst.id}" aria-label="Retirer ${esc(IND[inst.type].name)}">×</button></span>`;
+  }).join('');
+  setLegend(idx != null ? head : '', chips);
+}
+function setLegend(head, chips) { const k = head + '|' + chips; if (k === legendKey) return; legendKey = k; $('#legend').innerHTML = (head ? `<div class="l1">${head}</div>` : '') + (chips ? `<div class="row">${chips}</div>` : ''); }
+
+/* ---- formes dessinées ---- */
+const TOOLS = [
+  ['cursor', 'Curseur', 0, '<path d="M5 3l14 8-6 2-3 6z"/>'],
+  ['trend', 'Ligne de tendance', 2, '<path d="M4 19L20 5"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/>'],
+  ['ray', 'Demi-droite', 2, '<path d="M4 18L21 6"/><circle cx="4" cy="18" r="2"/><path d="M17 5l4 1-1 4"/>'],
+  ['hline', 'Ligne horizontale', 1, '<path d="M3 12h18"/><circle cx="12" cy="12" r="2"/>'],
+  ['vline', 'Ligne verticale', 1, '<path d="M12 3v18"/><circle cx="12" cy="12" r="2"/>'],
+  ['rect', 'Rectangle', 2, '<rect x="4" y="6" width="16" height="12" rx="1"/>'],
+  ['fib', 'Retracement de Fibonacci', 2, '<path d="M3 5h18M3 10h18M3 15h18M3 20h18"/><path d="M6 20L18 5" stroke-dasharray="2 3"/>'],
+  ['fan', 'Éventail de Fibonacci', 2, '<path d="M4 19L20 4M4 19L20 10M4 19L20 15"/><circle cx="4" cy="19" r="1.6"/>'],
+  ['channel', 'Canal parallèle', 3, '<path d="M4 15L16 5M8 21L20 11"/>'],
+  ['pitch', "Fourchette d'Andrews", 3, '<path d="M4 18L20 6M9 21V11M14 17V9"/><path d="M9 11l11-5M14 9l6-3" stroke-dasharray="2 3"/>'],
+  ['text', 'Texte', 1, '<path d="M5 6h14M12 6v13M9 19h6"/>'],
+  ['measure', 'Mesure', 2, '<rect x="2.5" y="9" width="19" height="6" rx="1" transform="rotate(-35 12 12)"/><path d="M8 14l1.5-1.2M11 11.8l1-.8M14 9.6l1.5-1.2" />'],
+  ['alert', 'Alerte de prix', 1, '<path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4z"/><path d="M10 20h4"/>'],
+];
+const FIB = [0, .236, .382, .5, .618, .786, 1];
+const SW = ['#009af9', '#2fbf8c', '#f0634b', '#f2b84b', '#c084fc', '#8e9ab3'];
+const nPts = t => (TOOLS.find(x => x[0] === t) || [0, 0, 0])[2];
+
+const extendRay = (x0, y0, dx, dy, plotW) => { let k = 1e4; if (Math.abs(dx) > 1e-6) k = dx > 0 ? (plotW + 60 - x0) / dx : (-60 - x0) / dx; return [x0, y0, x0 + dx * k, y0 + dy * k]; };
+const FAN = [.382, .5, .618];
+const fanLines = (P, plotW) => FAN.map(r => extendRay(P[0][0], P[0][1], P[1][0] - P[0][0], (P[1][1] - P[0][1]) * r, plotW));
+const chanLines = P => { const dx = P[1][0] - P[0][0], ly = Math.abs(dx) > 1e-6 ? P[0][1] + (P[1][1] - P[0][1]) * (P[2][0] - P[0][0]) / dx : P[0][1], off = P[2][1] - ly; return [[P[0][0], P[0][1], P[1][0], P[1][1]], [P[0][0], P[0][1] + off, P[1][0], P[1][1] + off]]; };
+const pitchLines = (P, plotW) => { const mx = (P[1][0] + P[2][0]) / 2, my = (P[1][1] + P[2][1]) / 2, dx = mx - P[0][0], dy = my - P[0][1]; return [extendRay(P[0][0], P[0][1], dx, dy, plotW), extendRay(P[1][0], P[1][1], dx, dy, plotW), extendRay(P[2][0], P[2][1], dx, dy, plotW)]; };
+function drawShape(ctx, d, C, sx, sy, plotW, padT, mainH, dig) {
+  const P = d.pts.map(p => [sx(p), sy(p)]), col = d.col || C.accent, sel = S.sel === d.id;
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = sel ? 2.4 : 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([]); ctx.textAlign = 'left';
+  const T = d.type;
+  if (T === 'trend') { ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[1][0], P[1][1]); ctx.stroke(); }
+  else if (T === 'ray') { const dx = P[1][0] - P[0][0], dy = P[1][1] - P[0][1]; let k = 1e4; if (Math.abs(dx) > 1e-6) k = dx > 0 ? (plotW + 60 - P[0][0]) / dx : (-60 - P[0][0]) / dx; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[0][0] + dx * k, P[0][1] + dy * k); ctx.stroke(); }
+  else if (T === 'hline' || T === 'alert') { ctx.setLineDash(T === 'alert' ? [6, 4] : []); if (d.trig) ctx.globalAlpha = .45; ctx.beginPath(); ctx.moveTo(0, P[0][1]); ctx.lineTo(plotW, P[0][1]); ctx.stroke(); ctx.setLineDash([]); if (T === 'alert') { ctx.font = '11px "Noto Sans", system-ui, sans-serif'; const tx = d.trig ? 'Alerte déclenchée' : 'Alerte'; const w = ctx.measureText(tx).width + 14; ctx.fillRect(8, P[0][1] - 17, w, 16); ctx.fillStyle = '#071018'; ctx.fillText(tx, 15, P[0][1] - 8.5); ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; } ctx.globalAlpha = 1; }
+  else if (T === 'vline') { ctx.beginPath(); ctx.moveTo(P[0][0], padT); ctx.lineTo(P[0][0], padT + mainH); ctx.stroke(); }
+  else if (T === 'rect') { const x = Math.min(P[0][0], P[1][0]), y = Math.min(P[0][1], P[1][1]), w = Math.abs(P[1][0] - P[0][0]), h = Math.abs(P[1][1] - P[0][1]); ctx.globalAlpha = .13; ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); }
+  else if (T === 'fib') {
+    const x0 = Math.min(P[0][0], P[1][0]), x1 = Math.max(plotW, Math.max(P[0][0], P[1][0])), p0 = d.pts[0].p, p1 = d.pts[1].p; let prevY = null;
+    FIB.forEach((r, k) => { const pr = p1 + (p0 - p1) * r, y = sy({ p: pr }); ctx.globalAlpha = .9; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); if (prevY != null) { ctx.globalAlpha = .06 + (k % 2) * .05; ctx.fillRect(x0, Math.min(y, prevY), x1 - x0, Math.abs(y - prevY)); } ctx.globalAlpha = 1; ctx.fillText(r + '  (' + pr.toFixed(dig) + ')', x0 + 6, y - 7); prevY = y; });
+    ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[1][0], P[1][1]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  else if (T === 'fan') {
+    ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[1][0], P[1][1]); ctx.stroke(); ctx.lineWidth = 1.2;
+    fanLines(P, plotW).forEach((l, k) => { ctx.globalAlpha = .9; ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillText(String(FAN[k]), P[1][0] + 6, P[0][1] + (P[1][1] - P[0][1]) * FAN[k] - 6); });
+  }
+  else if (T === 'channel') {
+    if (P.length < 3) { ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[1][0], P[1][1]); ctx.stroke(); }
+    else { const [a, b] = chanLines(P); ctx.globalAlpha = .1; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[2], a[3]); ctx.lineTo(b[2], b[3]); ctx.lineTo(b[0], b[1]); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      [a, b].forEach(l => { ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); }); ctx.setLineDash([4, 5]); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.lineTo((a[2] + b[2]) / 2, (a[3] + b[3]) / 2); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  else if (T === 'pitch') {
+    if (P.length < 3) { ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(P[1][0], P[1][1]); ctx.stroke(); }
+    else { pitchLines(P, plotW).forEach((l, k) => { ctx.lineWidth = k ? 1.4 : 1.9; ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); }); ctx.lineWidth = 1.1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(P[1][0], P[1][1]); ctx.lineTo(P[2][0], P[2][1]); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  else if (T === 'text') { ctx.font = '12px "Noto Sans", system-ui, sans-serif'; const w = ctx.measureText(d.txt || '').width + 16; d._w = w; const x = P[0][0], y = P[0][1]; ctx.fillRect(x, y - 11, w, 22); ctx.fillStyle = '#071018'; ctx.textBaseline = 'middle'; ctx.fillText(d.txt || '', x + 8, y + 1); ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; }
+  else if (T === 'measure') {
+    const up = d.pts[1].p >= d.pts[0].p, c2 = up ? C.up : C.down, x = Math.min(P[0][0], P[1][0]), y = Math.min(P[0][1], P[1][1]), w = Math.abs(P[1][0] - P[0][0]), h = Math.abs(P[1][1] - P[0][1]);
+    ctx.fillStyle = c2; ctx.globalAlpha = .16; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1; ctx.strokeStyle = c2; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w, h);
+    const dp = d.pts[1].p - d.pts[0].p, pc = dp / d.pts[0].p * 100, nb = Math.round(G.timeToFi(d.pts[1].t) - G.timeToFi(d.pts[0].t)), ds = d.pts[1].t - d.pts[0].t;
+    const l1 = (dp >= 0 ? '+' : '') + dp.toFixed(dig) + '  (' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%)', l2 = nb + ' barres · ' + dur(ds), tw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 16, bx = clamp(x + w / 2 - tw / 2, 4, plotW - tw - 4), by = clamp(y + h / 2 - 20, padT + 2, padT + mainH - 42);
+    ctx.fillStyle = c2; ctx.fillRect(bx, by, tw, 38); ctx.fillStyle = '#071018'; ctx.textAlign = 'center'; ctx.fillText(l1, bx + tw / 2, by + 12); ctx.fillText(l2, bx + tw / 2, by + 27); ctx.textAlign = 'left';
+  }
+  ctx.globalAlpha = 1;
+  if (sel) { ctx.fillStyle = '#fff'; ctx.strokeStyle = col; ctx.lineWidth = 2.2; handlePts(d, P, plotW).forEach(h => { ctx.beginPath(); ctx.arc(h[0], h[1], 6, 0, 6.3); ctx.fill(); ctx.stroke(); }); }
+}
+function handlePts(d, P, plotW) { return d.type === 'hline' || d.type === 'alert' ? [[clamp(P[0][0], 20, plotW - 20), P[0][1]]] : d.type === 'vline' ? [[P[0][0], G.padT + G.mainH / 2]] : d.type === 'text' ? [[P[0][0], P[0][1]]] : P; }
+
+/* ---- sélection d'un dessin ---- */
+const dseg = (px, py, x0, y0, x1, y1) => { const dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy; let t = l ? ((px - x0) * dx + (py - y0) * dy) / l : 0; t = clamp(t, 0, 1); return Math.hypot(px - x0 - t * dx, py - y0 - t * dy); };
+function hitDraw(x, y) {
+  if (!G) return null; const list = (S.draw[S.sym] || []).slice().reverse(), sx = p => G.fiToX(G.timeToFi(p.t)), sy = p => G.pToY(p.p);
+  for (const d of list) { const P = d.pts.map(p => [sx(p), sy(p)]), hs = handlePts(d, P, G.plotW); for (let k = 0; k < hs.length; k++) if (Math.hypot(x - hs[k][0], y - hs[k][1]) <= 11 && (S.sel === d.id || d.type !== 'hline')) return { d, h: d.type === 'hline' || d.type === 'alert' || d.type === 'vline' || d.type === 'text' ? -1 : k }; }
+  for (const d of list) {
+    const P = d.pts.map(p => [sx(p), sy(p)]); let ok = false;
+    if (d.type === 'trend') ok = dseg(x, y, P[0][0], P[0][1], P[1][0], P[1][1]) < 7;
+    else if (d.type === 'ray') { const dx = P[1][0] - P[0][0], dy = P[1][1] - P[0][1]; let k = 1e4; if (Math.abs(dx) > 1e-6) k = dx > 0 ? (G.plotW + 60 - P[0][0]) / dx : (-60 - P[0][0]) / dx; ok = dseg(x, y, P[0][0], P[0][1], P[0][0] + dx * k, P[0][1] + dy * k) < 7; }
+    else if (d.type === 'hline' || d.type === 'alert') ok = Math.abs(y - P[0][1]) < 7;
+    else if (d.type === 'vline') ok = Math.abs(x - P[0][0]) < 7;
+    else if (d.type === 'rect') ok = x >= Math.min(P[0][0], P[1][0]) - 5 && x <= Math.max(P[0][0], P[1][0]) + 5 && y >= Math.min(P[0][1], P[1][1]) - 5 && y <= Math.max(P[0][1], P[1][1]) + 5;
+    else if (d.type === 'fib') { const x0 = Math.min(P[0][0], P[1][0]); ok = x >= x0 - 5 && FIB.some(r => Math.abs(y - G.pToY(d.pts[1].p + (d.pts[0].p - d.pts[1].p) * r)) < 6); }
+    else if (d.type === 'fan') ok = dseg(x, y, P[0][0], P[0][1], P[1][0], P[1][1]) < 7 || fanLines(P, G.plotW).some(l => dseg(x, y, l[0], l[1], l[2], l[3]) < 7);
+    else if (d.type === 'channel' && P.length > 2) ok = chanLines(P).some(l => dseg(x, y, l[0], l[1], l[2], l[3]) < 7);
+    else if (d.type === 'pitch' && P.length > 2) ok = pitchLines(P, G.plotW).some(l => dseg(x, y, l[0], l[1], l[2], l[3]) < 7) || dseg(x, y, P[1][0], P[1][1], P[2][0], P[2][1]) < 7;
+    else if (d.type === 'text') ok = x >= P[0][0] - 3 && x <= P[0][0] + (d._w || 60) + 3 && Math.abs(y - P[0][1]) < 13;
+    if (ok) return { d, h: -1 };
+  }
+  return null;
+}
+
+/* ================= Interactions graphique ================= */
+function ptFromXY(x, y) {
+  let fi = G.xToFi(x), p = G.yToP(y);
+  if (S.magnet) { const i = Math.round(fi); if (i >= 0 && i < G.len) { const b = G.bars[i]; let best = null, bd = 16; [b.o, b.h, b.l, b.c].forEach(v => { const dd = Math.abs(G.pToY(v) - y); if (dd < bd) { bd = dd; best = v; } }); if (best != null) { p = best; fi = i; } } }
+  return { t: G.fiToTime(fi), p };
+}
+function finishDraw(d) {
+  if (d.type === 'alert') askNotif();
+  if (d.type === 'measure') { S.measure = d; S.sel = null; } else { (S.draw[S.sym] = S.draw[S.sym] || []).push(d); S.sel = d.id; save(); }
+  S.pending = null; setTool('cursor'); showDbar(); requestDraw();
+}
+function newDraw(type, pts) { return { id: nid(), type, pts, col: SW[0] }; }
+
+function placePending(pt) { const d = S.pending; if (!d) return; d.pts[d.k] = pt; if (d.k + 1 < nPts(d.type)) { d.k++; d.pts[d.k] = { ...pt }; requestDraw(); } else { delete d.k; finishDraw(d); } }
+(function bindChart() {
+  const cv = $('#cv'), ptrs = new Map(); let drag = null, pinch = null, tapped = null;
+  const rel = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const zone = (x, y) => !G ? 'none' : x > G.plotW ? 'price' : y > G.H - G.padB ? 'time' : 'plot';
+  const dist2 = () => { const p = [...ptrs.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1; };
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); const { x, y } = rel(e); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) { pinch = { d: dist2(), V: S.V }; drag = null; return; }
+    if (!G) return; const z = zone(x, y); S.measure = S.tool === 'measure' ? null : (S.pending ? S.measure : null);
+    if (z === 'price') { drag = { mode: 'y', y0: e.clientY, m0: S.yMult }; return; }
+    if (z === 'time') { drag = { mode: 'x', x0: e.clientX, v0: S.V }; return; }
+    if (S.tool !== 'cursor' && !BOT.busy) {
+      const pt = ptFromXY(x, y), n = nPts(S.tool);
+      if (n === 1) { const d = newDraw(S.tool, [pt]); if (S.tool === 'text') { S.txtDraw = d; $('#txtIn').value = ''; openSheet('#txtSheet'); setTimeout(() => $('#txtIn').focus(), 50); setTool('cursor'); } else finishDraw(d); return; }
+      if (!S.pending) { S.pending = newDraw(S.tool, [pt, { ...pt }]); S.pending.k = 1; drag = { mode: 'new', x0: x, y0: y, moved: false }; }
+      else placePending(pt);
+      requestDraw(); return;
+    }
+    const hit = BOT.busy ? null : hitDraw(x, y);
+    if (hit) { S.sel = hit.d.id; drag = { mode: hit.h >= 0 ? 'handle' : 'body', d: hit.d, h: hit.h, x0: x, y0: y, orig: hit.d.pts.map(p => ({ ...p })), moved: false }; showDbar(); }
+    else { if (S.sel && !BOT.busy) { S.sel = null; showDbar(); } drag = { mode: 'pan', x0: e.clientX, off0: S.off, moved: false, x: x, y: y }; }
+    requestDraw();
+  });
+  cv.addEventListener('pointermove', e => {
+    const { x, y } = rel(e);
+    if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse' && G) { S.cross = { x, y }; cv.style.cursor = S.tool === 'cursor' && zone(x, y) === 'plot' ? (hitDraw(x, y) ? 'pointer' : 'crosshair') : zone(x, y) === 'price' ? 'ns-resize' : zone(x, y) === 'time' ? 'ew-resize' : 'crosshair'; if (S.pending) { S.pending.pts[S.pending.k] = ptFromXY(x, y); } requestDraw(); } return; }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2 && pinch) { S.V = clamp(Math.round(pinch.V * pinch.d / dist2()), 15, 300); requestDraw(); return; }
+    if (!drag || !G) return;
+    if (drag.mode === 'pan') { const dx = e.clientX - drag.x0; if (Math.abs(dx) > 4) drag.moved = true; if (drag.moved) { S.off = drag.off0 + dx / G.cw; S.cross = null; requestDraw(); } }
+    else if (drag.mode === 'y') { S.yMult = clamp(drag.m0 * Math.exp((e.clientY - drag.y0) / 180), 0.15, 10); requestDraw(); }
+    else if (drag.mode === 'x') { S.V = clamp(Math.round(drag.v0 * Math.exp((drag.x0 - e.clientX) / 220)), 15, 300); requestDraw(); }
+    else if (drag.mode === 'new') { if (Math.hypot(x - drag.x0, y - drag.y0) > 6) drag.moved = true; S.pending.pts[S.pending.k] = ptFromXY(x, y); requestDraw(); }
+    else if (drag.mode === 'handle') { drag.moved = true; drag.d.pts[drag.h] = ptFromXY(x, y); requestDraw(); }
+    else if (drag.mode === 'body') {
+      drag.moved = true; const dx = x - drag.x0, dy = y - drag.y0;
+      drag.d.pts = drag.orig.map(p => ({ t: G.fiToTime(G.timeToFi(p.t) + dx / G.cw), p: G.yToP(G.pToY(p.p) + dy) })); requestDraw();
+    }
+  });
+  const up = e => {
+    const { x, y } = rel(e);
+    if (drag && drag.mode === 'new' && drag.moved && S.pending) { placePending(ptFromXY(x, y)); }
+    else if (drag && drag.mode === 'pan' && !drag.moved && ptrs.size === 1 && e.type === 'pointerup') { if (e.pointerType === 'mouse') S.cross = { x, y }; else S.cross = S.cross ? null : { x, y }; requestDraw(); }
+    else if (drag && (drag.mode === 'handle' || drag.mode === 'body') && drag.moved) save();
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) drag = (drag && drag.mode === 'new' && S.pending) ? drag : null; if (!ptrs.size && drag && drag.mode !== 'new') drag = null; save();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { S.cross = null; requestDraw(); } });
+  cv.addEventListener('dblclick', e => { const { x, y } = rel(e); if (zone(x, y) === 'price') { S.yMult = 1; requestDraw(); } });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { S.off += (e.deltaX || e.deltaY) / (G ? G.cw : 8); } else zoom(e.deltaY > 0 ? 1.1 : 1 / 1.1); requestDraw(); }, { passive: false });
+})();
+function zoom(f) { S.V = clamp(Math.round(S.V * f), 15, 300); requestDraw(); save(); }
+
+/* ---- Drapeaux et pastilles d'actifs : dessinés à la main (aucun réseau), en cercle comme sur Pocket Option ---- */
+const FLAGSVG = (() => {
+  const R = (x, y, w, h, f, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${extra}/>`;
+  const H = (...c) => c.map((k, i) => R(0, +(i * 30 / c.length).toFixed(2), 30, +(30 / c.length + .4).toFixed(2), k)).join('');
+  const V = (...c) => c.map((k, i) => R(+(i * 30 / c.length).toFixed(2), 0, +(30 / c.length + .4).toFixed(2), 30, k)).join('');
+  const O = (cx, cy, r, f) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${f}"/>`;
+  const star = (cx, cy, r, f, st) => { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .42 : r; p.push((cx + rr * Math.cos(a)).toFixed(1) + ',' + (cy + rr * Math.sin(a)).toFixed(1)); } return `<polygon points="${p.join(' ')}" fill="${f}" ${st ? `stroke="${st}" stroke-width="1.3"` : ''}/>`; };
+  const nordic = (bg, c1, c2) => R(0, 0, 30, 30, bg) + R(8, 0, 6, 30, c1) + R(0, 12, 30, 6, c1) + (c2 ? R(9.5, 0, 3, 30, c2) + R(0, 13.5, 30, 3, c2) : '');
+  const jack = `${R(0, 0, 30, 30, '#1f3a93')}<path d="M0 0L30 30M30 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0L30 30M30 0L0 30" stroke="#d22b3a" stroke-width="2"/>${R(12, 0, 6, 30, '#fff')}${R(0, 12, 30, 6, '#fff')}${R(13, 0, 4, 30, '#d22b3a')}${R(0, 13, 30, 4, '#d22b3a')}`;
+  const zig = (c, w) => `<path d="M0 0H${w}L${w + 5} 3.3L${w} 6.6L${w + 5} 10L${w} 13.3L${w + 5} 16.7L${w} 20L${w + 5} 23.3L${w} 26.7L${w + 5} 30H0z" fill="${c}"/>`;
+  let usd = R(0, 0, 30, 30, '#fff'); for (let i = 0; i < 7; i++) usd += R(0, +(i * 30 / 13 * 2).toFixed(2), 30, +(30 / 13).toFixed(2), '#d22b3a'); usd += R(0, 0, 15, 16.2, '#2b3a85'); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) usd += O(3 + c * 4.6, 3 + r * 4.6, .9, '#fff');
+  let eur = R(0, 0, 30, 30, '#2b4fa3'); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; eur += O((15 + 8.5 * Math.cos(a)).toFixed(1), (15 + 8.5 * Math.sin(a)).toFixed(1), 1.4, '#ffd23f'); }
+  const southern = (sc) => `<g transform="scale(.5)">${jack}</g>` + star(8, 22, 3.6, sc) + star(22, 6.5, 2.2, sc) + star(26, 14, 2.2, sc) + star(21, 24, 2.2, sc) + star(17, 14, 2.2, sc);
+  const F = {
+    USD: usd, EUR: eur, GBP: jack,
+    JPY: R(0, 0, 30, 30, '#fff') + O(15, 15, 7.5, '#d9232d'),
+    AUD: R(0, 0, 30, 30, '#1f2f86') + southern('#fff'),
+    NZD: R(0, 0, 30, 30, '#1f2f86') + southern('#e3263b'),
+    CAD: R(0, 0, 30, 30, '#d52b1e') + R(7.5, 0, 15, 30, '#fff') + '<path d="M15 7.5l1.9 3.4 2.5-.9-1 3.8 2.3-.4-3.3 3.2.5 1.7-2.9-.5V23h-1.9v-4.2l-2.9.5.5-1.7-3.3-3.2 2.3.4-1-3.8 2.5.9z" fill="#d52b1e"/>',
+    CHF: R(0, 0, 30, 30, '#d52b1e') + R(12.5, 6.5, 5, 17, '#fff') + R(6.5, 12.5, 17, 5, '#fff'),
+    CNY: R(0, 0, 30, 30, '#de2910') + star(8, 9, 5.2, '#ffde00') + star(15.5, 4.5, 1.6, '#ffde00') + star(18, 8.5, 1.6, '#ffde00') + star(18, 13, 1.6, '#ffde00') + star(15.5, 17, 1.6, '#ffde00'),
+    INR: H('#ff9933', '#fff', '#138808') + '<circle cx="15" cy="15" r="3.3" fill="none" stroke="#000a80" stroke-width="1"/>',
+    AED: R(0, 0, 30, 30, '#fff') + R(0, 0, 30, 10, '#00732f') + R(0, 20, 30, 10, '#111') + R(0, 0, 9, 30, '#e8112d'),
+    SAR: R(0, 0, 30, 30, '#006c35') + R(7, 19, 16, 2.2, '#fff') + R(8, 11, 14, 3, '#fff', 'opacity=".85"'),
+    EGP: H('#ce1126', '#fff', '#111') + O(15, 15, 2.8, '#c09300'),
+    TRY: R(0, 0, 30, 30, '#e30a17') + O(12.5, 15, 7, '#fff') + O(14.4, 15, 5.6, '#e30a17') + star(19.5, 15, 3.2, '#fff'),
+    MXN: V('#006847', '#fff', '#ce1126') + O(15, 15, 3.2, '#9a6a35'),
+    BRL: R(0, 0, 30, 30, '#009c3b') + '<polygon points="15,4 28,15 15,26 2,15" fill="#ffdf00"/>' + O(15, 15, 6.5, '#002776'),
+    ZAR: R(0, 0, 30, 15, '#de3831') + R(0, 15, 30, 15, '#002395') + '<path d="M-1 1L13 15L-1 29M13 15H31" fill="none" stroke="#fff" stroke-width="8"/><path d="M-1 1L13 15L-1 29M13 15H31" fill="none" stroke="#007a4d" stroke-width="4.4"/><polygon points="0,7 6.5,15 0,23" fill="#111"/>',
+    SGD: H('#ef3340', '#fff') + O(8.5, 8, 4.8, '#fff') + O(10.2, 8, 4.1, '#ef3340') + star(16, 7, 1.6, '#fff') + star(19.5, 9.5, 1.6, '#fff') + star(14, 11.5, 1.6, '#fff'),
+    HKD: R(0, 0, 30, 30, '#de2910') + O(15, 15, 5.5, '#fff') + O(15, 15, 1.7, '#de2910'),
+    NOK: R(0, 0, 30, 30, '#ba0c2f') + R(8, 0, 6, 30, '#fff') + R(0, 12, 30, 6, '#fff') + R(9.5, 0, 3, 30, '#00205b') + R(0, 13.5, 30, 3, '#00205b'),
+    SEK: nordic('#006aa7', '#fecc00'), DKK: R(0, 0, 30, 30, '#c8102e') + R(8, 0, 4.5, 30, '#fff') + R(0, 12.7, 30, 4.5, '#fff'),
+    PLN: H('#fff', '#dc143c'), RUB: H('#fff', '#0039a6', '#d52b1e'), UAH: H('#0057b7', '#ffd700'),
+    ARS: H('#74acdf', '#fff', '#74acdf') + O(15, 15, 2.8, '#f6b40e'),
+    COP: R(0, 0, 30, 15, '#fcd116') + R(0, 15, 30, 7.5, '#003893') + R(0, 22.5, 30, 7.5, '#ce1126'),
+    CLP: R(0, 0, 30, 15, '#fff') + R(0, 15, 30, 15, '#d52b1e') + R(0, 0, 15, 15, '#0039a6') + star(7.5, 7.5, 4, '#fff'),
+    KES: H('#111', '#bb0000', '#006600') + R(0, 9, 30, 1.2, '#fff') + R(0, 19.8, 30, 1.2, '#fff') + O(15, 15, 4, '#fff') + O(15, 15, 2.2, '#bb0000'),
+    NGN: V('#008751', '#fff', '#008751'), IDR: H('#e70011', '#fff'),
+    MYR: (() => { let s = R(0, 0, 30, 30, '#fff'); for (let i = 0; i < 4; i++) s += R(0, i * 8.6, 30, 4.3, '#cc0001'); return s + R(0, 0, 15, 17.2, '#010066') + O(7, 8.6, 3.6, '#fc0') + O(8.2, 8.6, 3, '#010066'); })(),
+    THB: R(0, 0, 30, 30, '#a51931') + R(0, 5, 30, 20, '#f4f5f8') + R(0, 10, 30, 10, '#2d2a4a'),
+    PHP: R(0, 0, 30, 15, '#0038a8') + R(0, 15, 30, 15, '#ce1126') + '<polygon points="0,0 17,15 0,30" fill="#fff"/>' + O(4.5, 15, 2, '#fcd116'),
+    QAR: R(0, 0, 30, 30, '#8d1b3d') + zig('#fff', 10), BHD: R(0, 0, 30, 30, '#ce1126') + zig('#fff', 9),
+    JOD: H('#111', '#fff', '#007a3d') + '<polygon points="0,0 16,15 0,30" fill="#ce1126"/>',
+    KWD: H('#007a3d', '#fff', '#ce1126') + '<polygon points="0,0 11,9.5 11,20.5 0,30" fill="#111"/>',
+    OMR: H('#fff', '#db161b', '#008000') + R(0, 0, 9, 30, '#db161b'),
+    TND: R(0, 0, 30, 30, '#e70013') + O(15, 15, 8.4, '#fff') + O(14, 15, 5.4, '#e70013') + O(15.4, 15, 4.4, '#fff') + star(16.4, 15, 2.6, '#e70013'),
+    MAD: R(0, 0, 30, 30, '#c1272d') + star(15, 15, 8, 'none', '#006233'),
+    DZD: V('#006233', '#fff') + O(15.5, 15, 6, '#d21034') + O(17, 15, 5, '#fff') + star(17.5, 15, 2.6, '#d21034'),
+    LBP: H('#ed1c24', '#fff', '#ed1c24') + '<path d="M15 8.5l3.2 5.2h-2.1l2.6 4.2h-4v3.3h-1.4v-3.3h-4l2.6-4.2h-2.1z" fill="#00a651"/>',
+    ILS: R(0, 0, 30, 30, '#fff') + R(0, 4.5, 30, 4, '#0038b8') + R(0, 21.5, 30, 4, '#0038b8') + '<polygon points="15,10.5 19.3,18 10.7,18" fill="none" stroke="#0038b8" stroke-width="1.1"/><polygon points="15,19.5 10.7,12 19.3,12" fill="none" stroke="#0038b8" stroke-width="1.1"/>',
+    CZK: R(0, 0, 30, 15, '#fff') + R(0, 15, 30, 15, '#d7141a') + '<polygon points="0,0 16,15 0,30" fill="#11457e"/>',
+    HUF: H('#ce2939', '#fff', '#477050'), RON: V('#002b7f', '#fcd116', '#ce1126'), BGN: H('#fff', '#00966e', '#d62612'),
+    VND: R(0, 0, 30, 30, '#da251d') + star(15, 15.5, 9, '#ffff00'),
+    PKR: R(0, 0, 30, 30, '#01411c') + R(0, 0, 8, 30, '#fff') + O(19.5, 15, 6.2, '#fff') + O(21.2, 14, 5.2, '#01411c') + star(22.5, 11.5, 2.2, '#fff'),
+    BDT: R(0, 0, 30, 30, '#006a4e') + O(14, 15, 8, '#f42a41'),
+    DE: H('#111', '#dd0000', '#ffce00'), FR: V('#0055a4', '#fff', '#ef4135'), ES: R(0, 0, 30, 30, '#aa151b') + R(0, 7.5, 30, 15, '#f1bf00'), NL: H('#ae1c28', '#fff', '#21468b'),
+  };
+  const coin = (bg, fg, label, fs = 11) => `<circle cx="15" cy="15" r="15" fill="${bg}"/><circle cx="15" cy="15" r="11.6" fill="none" stroke="${fg}" stroke-opacity=".35" stroke-width="1"/><text x="15" y="${15 + fs * .36}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${fs}" font-weight="800" fill="${fg}">${label}</text>`;
+  const CR = { BTC: ['#f7931a', '#fff', '₿', 15], ETH: ['#627eea', '#fff', 'Ξ', 15], LTC: ['#345d9d', '#fff', 'Ł', 14], XRP: ['#23292f', '#fff', 'X', 13], BNB: ['#f3ba2f', '#3a2c00', 'B', 14], SOL: ['#14f195', '#0c1f2c', 'S', 14], DOGE: ['#c2a633', '#fff', 'Ð', 14], ADA: ['#0033ad', '#fff', 'A', 13], TRX: ['#ef0027', '#fff', 'T', 13], DOT: ['#e6007a', '#fff', '●', 12], AVAX: ['#e84142', '#fff', 'A', 13], LINK: ['#2a5ada', '#fff', 'L', 13], MATIC: ['#8247e5', '#fff', 'M', 13], TON: ['#0098ea', '#fff', 'T', 13], BCH: ['#8dc351', '#fff', 'B', 13], EOS: ['#443f54', '#fff', 'E', 13], XLM: ['#14b6e7', '#fff', '*', 15], DASH: ['#008ce7', '#fff', 'D', 13], ZEC: ['#ecb244', '#3a2c00', 'Z', 13], ATOM: ['#2e3148', '#fff', '⚛', 13], SHIB: ['#e8472a', '#fff', 'S', 13], PEPE: ['#3b8a3e', '#fff', 'P', 13], NEAR: ['#111', '#fff', 'N', 13] };
+  const M = { XAU: coin('#f2c14e', '#7a5208', 'Au', 12), XAG: coin('#c9d1dc', '#4a5568', 'Ag', 12), XPT: coin('#d8dde6', '#4a5568', 'Pt', 12), XPD: coin('#b9c2cf', '#3b4556', 'Pd', 12),
+    OIL: `<circle cx="15" cy="15" r="15" fill="#20242c"/><path d="M15 6c4.3 5 6.3 8.4 6.3 11.4a6.3 6.3 0 0 1-12.6 0C8.7 14.4 10.7 11 15 6z" fill="#f2b84b"/>`,
+    GAS: `<circle cx="15" cy="15" r="15" fill="#1d4ed8"/><path d="M15 5c1 4 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.4 1.2-3.7 2.2-4.8.2 1.6 1 2.3 1.8 2.6C13 10.6 14 8 15 5z" fill="#fff"/>` };
+  const hue = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+  const cache = {};
+  const body = c => {
+    if (F[c]) return F[c];
+    if (CR[c]) return coin(...CR[c].slice(0, 3), CR[c][3]);
+    if (M[c]) return M[c];
+    if (/^(BRENT|UKO|USO|WTI|OIL|XBR|XTI)/.test(c)) return M.OIL;
+    if (/^(NGAS|XNG|GAS)/.test(c)) return M.GAS;
+    const h = hue(c); return `<circle cx="15" cy="15" r="15" fill="hsl(${h} 45% 38%)"/><text x="15" y="19.6" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${c.length > 3 ? 10 : 12}" font-weight="800" fill="#fff">${c.slice(0, 4)}</text>`;
+  };
+  return c => cache[c] || (cache[c] = `<svg viewBox="0 0 30 30" aria-hidden="true" focusable="false">${body(c)}</svg>`);
+})();
+function iconCodes(s) {
+  const raw = String(s).replace(/^#/, '').replace(/_otc$/i, '').replace(/\sOTC$/i, '').replace(/[\/\s_-]/g, '').toUpperCase();
+  let m = /^([A-Z]{3})([A-Z]{3})$/.exec(raw); if (m) return [m[1], m[2]];
+  m = /^([A-Z]{3,5})(USDT?)$/.exec(raw); if (m) return [m[1], 'USD'];
+  const idx = { US100: 'USD', US500: 'USD', DJI30: 'USD', JPN225: 'JPY', '100GBP': 'GBP', AUS200: 'AUD', HK33: 'HKD', EUSTX50: 'EUR', E50EUR: 'EUR', D30EUR: 'DE', F40EUR: 'FR', E35EUR: 'ES', N25EUR: 'NL', CAC40: 'FR', DAX: 'DE' };
+  return [idx[raw] || raw.replace(/[^A-Z0-9]/g, '').slice(0, 6) || '?'];
+}
+const flagsOf = (s, sm) => `<span class="fp${sm ? ' sm' : ''}">${iconCodes(s).map(FLAGSVG).join('')}</span>`;
+
+/* ================= Interface (style Pocket Option) ================= */
+const ICONS = { eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', rm: '<path d="M6 6l12 12M18 6L6 18"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  tf: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', ct: '<path d="M7 3.5V7M7 16v4M17 6v2.5M17 17.5V20"/><rect x="5" y="7" width="4" height="9" rx="1.3"/><rect x="15" y="8.5" width="4" height="9" rx="1.3"/>', ind: '<path d="M3 17l5-6 4 4 4-8 5 6"/>', draw: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+  spider: '<circle cx="12" cy="13" r="3"/><circle cx="12" cy="7.5" r="2"/><path d="M9.5 11.5L4 7M9 13.5H3M9.5 15.5L4 20M14.5 11.5L20 7M15 13.5h6M14.5 15.5L20 20"/>', theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>', dots: '<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>', star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/>' };
+const svg = p => `<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
+const openSheet = id => { $(id).hidden = false; }, closeSheets = () => { $$('.sheet').forEach(s => { s.hidden = true; }); };
+const tfLabel = tf => (TFS.find(x => x[0] === (tf || S.tf)) || [0, 'M1'])[1];
+const CTYPES = [['line', 'Courbe', '<path d="M3 17l5-5 4 3 8-9"/>'], ['candles', 'Bougies', ICONS.ct], ['bars', 'Barres', '<path d="M7 4v16M4 8h3M7 14h3M17 3v16M14 7h3M17 13h3"/>'], ['ha', 'Heikin Ashi', '<path d="M7 3v3M7 17v4M17 6v2M17 16v3"/><rect x="5" y="6" width="4" height="11" rx="1.3"/><rect x="15" y="8" width="4" height="8" rx="1.3"/>']];
+const ctLabel = () => (CTYPES.find(c => c[0] === S.ctype) || [0, S.ctype === 'hollow' ? 'Bougies creuses' : 'Aire'])[1];
+
+/* ---- menu "···" ---- */
+const MENU = [['tf', 'Délais', ICONS.tf], ['ct', 'Types de graphiques', ICONS.ct], ['ind', 'Indicateurs', ICONS.ind], ['draw', 'Dessins', ICONS.draw], ['alert', 'Alerte de prix', '<path d="M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4z"/><path d="M10 20h4"/>'], ['bot', 'Arachne', ICONS.spider], ['magnet', 'Aimant', ICONS.magnet], ['fit', 'Recentrer', ICONS.fit], ['cam', 'Capture', ICONS.cam], ['clear', 'Effacer mes dessins', ICONS.trash], ['theme', 'Thème', ICONS.theme]];
+function buildMenu() {
+  $('#menu').innerHTML = MENU.map(([id, lab, ic]) => `<button class="mt" role="menuitem" data-m="${id}" aria-pressed="false">${svg(ic)}<span>${lab}</span></button>`).join('') + `<div class="mt" data-m="status" style="cursor:default"><i class="dot" id="feedDot"></i><span>Connexion</span><small id="feedTxt">Simulation</small></div>`;
+  $('#menuBtn').innerHTML = svg(ICONS.dots);
+}
+function toggleMenu(open) { $('#menu').hidden = !open; $('#menuBtn').innerHTML = svg(open ? ICONS.rm : ICONS.dots); $('#menuBtn').setAttribute('aria-expanded', open); }
+let clearArm = 0;
+function menuClick(e) {
+  const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === 'status') return; const m = b.dataset.m;
+  if (m === 'magnet') { S.magnet = !S.magnet; syncTools(); save(); return; }
+  toggleMenu(false);
+  if (m === 'tf') openTf('tf'); else if (m === 'ct') openTf('ct');
+  else if (m === 'ind') { $('#indQ').value = ''; renderInd(); openSheet('#indSheet'); }
+  else if (m === 'draw') { renderDraw(); openSheet('#drawSheet'); }
+  else if (m === 'alert') setTool('alert');
+  else if (m === 'bot') { botRender(); openSheet('#botSheet'); }
+  else if (m === 'fit') { S.off = 0; S.V = 90; S.yMult = 1; requestDraw(); save(); }
+  else if (m === 'cam') { try { $('#cv').toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = 'legit-views-' + (S.sym || 'actif').replace(/[^\w-]+/g, '_') + '.png'; a.click(); }); } catch (err) { toast('Capture impossible ici'); } }
+  else if (m === 'clear') { if (Date.now() - clearArm < 3500) { S.draw[S.sym] = []; S.sel = null; showDbar(); requestDraw(); save(); toast('Tes dessins sont effacés'); clearArm = 0; } else { clearArm = Date.now(); toast('Touche encore « Effacer mes dessins » pour confirmer'); toggleMenu(true); } }
+  else if (m === 'theme') { const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark'); S.theme = dark ? 'light' : 'dark'; applyTheme(); save(); }
+}
+function syncTools() { const mg = $('[data-m="magnet"]'); if (mg) mg.setAttribute('aria-pressed', S.magnet); const al = $('[data-m="alert"]'); if (al) al.setAttribute('aria-pressed', S.tool === 'alert'); }
+function setTool(t) {
+  S.tool = t; if (t !== 'measure') S.measure = null; if (S.pending) S.pending = null; syncTools(); $('#cv').style.cursor = 'crosshair';
+  const h = $('#thint'), def = TOOLS.find(x => x[0] === t);
+  if (t === 'cursor' || !def || BOT.busy) h.hidden = true; else { h.hidden = false; h.firstElementChild.textContent = def[1] + ' · ' + (def[2] <= 1 ? 'touche le graphique' : 'touche ' + def[2] + ' points'); }
+  requestDraw();
+}
+function renderDraw() {
+  $('#drawList').innerHTML = TOOLS.filter(t => t[0] !== 'cursor').map(t => `<button class="opt" data-t="${t[0]}">${svg(t[3])}<span class="nm">${t[1]}</span></button>`).join('');
+}
+function showDbar() {
+  const d = (S.draw[S.sym] || []).find(x => x.id === S.sel), bar = $('#dbar'); if (!d) { bar.hidden = true; return; }
+  bar.hidden = false; bar.innerHTML = SW.map(c => `<button class="sw" data-sw="${c}" style="background:${c}" aria-pressed="${d.col === c}" aria-label="Couleur ${c}"></button>`).join('') + `<button class="ibtn" data-del aria-label="Supprimer">${svg(ICONS.trash)}</button>`;
+}
+
+/* ---- délais et types de graphiques ---- */
+function openTf(tab) { renderTf(tab); openSheet('#tfSheet'); }
+function renderTf(tab) {
+  S.tfTab = tab || S.tfTab || 'tf';
+  const body = S.tfTab === 'tf'
+    ? `<div class="grid4">${TFS.map(([v, l]) => `<button class="gt" data-tfv="${v}" aria-pressed="${v === S.tf}">${l}</button>`).join('')}</div>`
+    : `<div class="grid2">${CTYPES.map(([id, l, ic]) => `<button class="gt ct" data-ctv="${id}" aria-pressed="${id === S.ctype}">${svg(ic)}<span>${l}</span></button>`).join('')}</div>`;
+  $('#tfCard').innerHTML = `<div class="tabs" role="tablist"><button role="tab" data-tab="ct" aria-selected="${S.tfTab === 'ct'}">Types de graphiques</button><button role="tab" data-tab="tf" aria-selected="${S.tfTab === 'tf'}">Délais (${tfLabel()})</button></div>${body}
+    <label class="tgrow"><span>Activer la minuterie</span><input type="checkbox" class="tg" id="tgTimer" ${S.timer ? 'checked' : ''}></label>
+    <label class="tgrow"><span>Activer le défilement automatique</span><input type="checkbox" class="tg" id="tgAuto" ${S.auto ? 'checked' : ''}></label>
+    <button class="dashed" id="colBtn">Couleurs de bougies personnalisées</button>
+    ${S.showCol ? `<div class="colrow"><label>Hausse <input type="color" id="colUp" value="${esc(S.upCol || colors().up)}"></label><label>Baisse <input type="color" id="colDown" value="${esc(S.downCol || colors().down)}"></label><button class="btns" id="colReset">Réinitialiser</button></div>` : ''}`;
+}
+function setTf(tf) { if (S.tf === tf) return; S.tf = tf; S.off = 0; S.cross = null; ensure(S.sym, S.tf); refreshHead(); requestDraw(); save(); }
+function refreshHead() {
+  $('#symName').textContent = S.sym ? pretty(S.sym) : 'Aucun actif'; $('#fpHead').innerHTML = S.sym ? iconCodes(S.sym).map(FLAGSVG).join('') : '';
+  const t = $('[data-m="tf"] span'); if (t) t.textContent = 'Délais (' + tfLabel() + ')';
+}
+function selectSym(s) { S.sym = s; S.off = 0; S.cross = null; S.sel = null; S.measure = null; S.pending = null; calcCache.clear(); ensure(s, S.tf); refreshHead(); showDbar(); markCurrent(); scheduleSubs(); requestDraw(); save(); closeSheets(); }
+
+/* ---- liste d'actifs ---- */
+const q$ = x => String(x).replace(/["\\]/g, '\\$&');
+function setAssets(list) {
+  ASSETS = list.filter(a => a && a.s); Object.keys(META).forEach(k => delete META[k]); ASSETS.forEach(a => { META[a.s] = a; });
+  if (!META[S.sym]) { const pref = ['AEDCNY_otc', 'AED/CNY OTC', 'EURUSD_otc', 'EURUSD']; S.sym = pref.find(x => META[x]) || (ASSETS.find(a => a.active) || ASSETS[0] || {}).s || ''; S.off = 0; S.cross = null; }
+  if (S.sym) ensure(S.sym, S.tf);
+  rebuildWL(); refreshHead(); requestDraw(); scheduleSubs();
+}
+function rowHtml(a) {
+  const fav = S.favs.includes(a.s);
+  return `<div class="wrow${a.active ? '' : ' closed'}" role="button" tabindex="0" data-s="${esc(a.s)}" aria-current="${a.s === S.sym}">${flagsOf(a.s)}<span class="wn"><b>${esc(pretty(a.s))}</b><small>${a.payout ? '<span class="pill num">' + a.payout + '%</span>' : ''}${esc(CATS[a.cat] || 'Autres')}${a.active ? '' : ' · fermé'}</small></span><span class="wp num">–<small></small></span><button class="star" data-fav="${esc(a.s)}" aria-pressed="${fav}" aria-label="Favori">★</button></div>`;
+}
+function rebuildWL() {
+  const host = $('#wlist'); if (!host) return; const q = $('#wlIn').value.trim().toLowerCase();
+  const list = ASSETS.filter(a => (S.wlType === 'all' || (S.wlType === 'otc') === !!a.otc) && (S.wlCat === 'all' || (S.wlCat === 'fav' ? S.favs.includes(a.s) : a.cat === S.wlCat)) && (!q || a.s.toLowerCase().includes(q) || pretty(a.s).toLowerCase().includes(q)));
+  list.sort((x, y) => (S.favs.includes(y.s) - S.favs.includes(x.s)) || (y.active - x.active) || pretty(x.s).localeCompare(pretty(y.s)));
+  $('#wlCount').textContent = ASSETS.length ? list.length + ' / ' + ASSETS.length : '';
+  if (io) io.disconnect(); wlVisible.clear();
+  if (!list.length) { host.innerHTML = `<div class="hint">${ASSETS.length ? 'Aucun actif ne correspond.' : (S.cfg.mode === 'relay' ? 'En attente de la liste des actifs…' : 'Aucun actif.')}</div>`; scheduleSubs(); return; }
+  host.innerHTML = list.map(rowHtml).join('');
+  if (io) host.querySelectorAll('.wrow').forEach(r => io.observe(r));
+  tickWL();
+}
+function markCurrent() { $$('#wlist .wrow').forEach(r => r.setAttribute('aria-current', r.dataset.s === S.sym)); }
+function tickWL() {
+  const host = $('#wlist'); if (!host || $('#assetSheet').hidden) return; const now = Date.now();
+  wlVisible.forEach(sy => {
+    const r = host.querySelector('[data-s="' + q$(sy) + '"]'); if (!r) return;
+    const p = last[sy], fresh = p != null && now - (lastT[sy] || 0) < 20000, ch = p && first[sy] ? (p - first[sy]) / first[sy] * 100 : 0;
+    r.querySelector('.wp').innerHTML = `${fresh ? p.toFixed(digs(sy)) : '–'}<small class="${ch >= 0 ? 'win' : 'lose'}">${fresh ? (ch >= 0 ? '+' : '') + ch.toFixed(3) + '%' : ''}</small>`;
+  });
+}
+/* abonnements : seulement l'actif ouvert, les favoris et les lignes visibles (max 40) */
+function wantedSyms() { const w = new Set(); if (S.sym) w.add(S.sym); S.favs.forEach(x => { if (META[x]) w.add(x); }); wlVisible.forEach(x => w.add(x)); return [...w].slice(0, 40); }
+function scheduleSubs() { clearTimeout(subT); subT = setTimeout(syncSubs, 300); }
+function syncSubs() { if (feed && feed.setSubs) feed.setSubs(wantedSyms()); }
+/* alertes : le relais les surveille même quand la page est fermée et écrit sur Telegram */
+function alertList() { const o = []; for (const sy in S.draw) (S.draw[sy] || []).forEach(d => { if (d.type === 'alert' && !d.trig && META[sy]) o.push({ id: d.id, s: sy, p: d.pts[0].p, n: pretty(sy) }); }); return o; }
+function syncAlerts() { if (!feed || S.cfg.mode !== 'relay' || !SRV.ok) return; const l = alertList(), sig = JSON.stringify(l); if (sig === lastAlertSig) return; lastAlertSig = sig; feed.send({ type: 'alerts', list: l }); }
+function alertHit(m) {
+  for (const sy in S.draw) (S.draw[sy] || []).forEach(d => { if (d.id === m.id && !d.trig) { d.trig = true; const am = 'Alerte : ' + pretty(sy) + ' a atteint ' + d.pts[0].p.toFixed(digs(sy)); toast(am, 'alert'); beep(); notify(am); } });
+  lastAlertSig = ''; save(); requestDraw();
+}
+
+/* ---- indicateurs : liste + réglages ---- */
+const SWC = ['#009af9', '#2fbf8c', '#f0634b', '#f2b84b', '#c084fc', '#4aa3ff', '#ff7ab6', '#e8edf6', '#8e9ab3'];
+const lbl = (type, k) => (PLABEL_X[type] && PLABEL_X[type][k]) || PLABEL[k] || k;
+function renderInd() {
+  const q = ($('#indQ').value || '').trim().toLowerCase(), host = $('#indList'); let h = '';
+  if (S.inds.length && !q) h += '<h3>Sur le graphique</h3>' + S.inds.map(i => `<div class="opt" data-id="${i.id}" role="button" tabindex="0"><span class="nm">${esc(IND[i.type].name)}<small>${esc(Object.values(i.p).join(', ') || 'Aucun réglage')}</small></span><button class="eye" data-eye aria-pressed="${i.on}" aria-label="Afficher ou masquer">${svg(ICONS.eye)}</button></div>`).join('') + '<h3>Tous les indicateurs</h3>';
+  const keys = Object.keys(IND).filter(k => !q || IND[k].name.toLowerCase().includes(q)).sort((a, b) => (S.indFavs.includes(b) - S.indFavs.includes(a)) || IND[a].name.localeCompare(IND[b].name));
+  h += keys.map(k => `<div class="opt" data-add="${k}" role="button" tabindex="0"><span class="nm">${esc(IND[k].name)}<small>${IND[k].pane ? 'Sous le graphique' : 'Sur le graphique'}</small></span><button class="star" data-star="${k}" aria-pressed="${S.indFavs.includes(k)}" aria-label="Favori">★</button></div>`).join('');
+  host.innerHTML = h || '<div class="hint">Aucun indicateur ne correspond.</div>';
+}
+let CFGI = null;
+function openIndCfg(type, inst) {
+  CFGI = { type, inst: inst || null, d: inst ? { p: { ...inst.p }, cols: [...inst.cols], w: inst.w || 1.5 } : { p: { ...IND[type].p }, cols: [...IND[type].c], w: 1.5 } };
+  renderCfg(); openSheet('#cfgSheet');
+}
+function renderCfg() {
+  const t = IND[CFGI.type], d = CFGI.d, names = t.cn || [];
+  $('#cfgCard').innerHTML = `<h2>${esc(t.name)}<button class="xbtn" data-close aria-label="Fermer">${svg(ICONS.rm)}</button></h2>
+    ${Object.keys(d.p).map(k => `<div class="frow"><label for="p_${k}">${esc(lbl(CFGI.type, k))}</label><input type="number" id="p_${k}" data-k="${k}" value="${d.p[k]}" step="any" min="0"></div>`).join('')}
+    ${d.cols.map((c, n) => `<div class="frow"><span class="lb">${esc(names[n] || (d.cols.length > 1 ? 'Couleur ' + (n + 1) : 'Couleur'))}</span><div class="swatches">${SWC.map(s => `<button class="swc" data-n="${n}" data-c="${s}" style="background:${s}" aria-pressed="${s.toLowerCase() === c.toLowerCase()}" aria-label="${s}"></button>`).join('')}<input type="color" data-cust="${n}" value="${esc(/^#[0-9a-f]{6}$/i.test(c) ? c : '#009af9')}" aria-label="Autre couleur"></div></div>`).join('')}
+    <div class="frow"><span class="lb">Épaisseur</span></div><div class="thk">${[1, 1.5, 2.5, 4].map(w => `<button data-w="${w}" aria-pressed="${w === d.w}" aria-label="Épaisseur ${w}"><i style="height:${w + 1}px"></i></button>`).join('')}</div>
+    <button class="btnp" data-apply>Appliquer</button>${CFGI.inst ? '<button class="btnd" data-del>Supprimer</button>' : ''}`;
+}
+function applyTheme() { const r = document.documentElement; if (S.theme === 'auto') { if (TG && TG.colorScheme) r.setAttribute('data-theme', TG.colorScheme); else r.removeAttribute('data-theme'); } else r.setAttribute('data-theme', S.theme); requestDraw(); }
+function tickClock() {
+  const d = new Date(), off = -d.getTimezoneOffset(), a = Math.abs(off);
+  $('#clock').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + ' UTC' + (off < 0 ? '−' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + pad2(a % 60) : '');
+}
+
+function bind() {
+  $('#assetBtn').addEventListener('click', () => { toggleMenu(false); openSheet('#assetSheet'); rebuildWL(); if (matchMedia('(hover:hover)').matches) setTimeout(() => $('#wlIn').focus(), 60); });
+  $('#menuBtn').addEventListener('click', () => toggleMenu($('#menu').hidden));
+  document.addEventListener('pointerdown', e => { if (!$('#menu').hidden && !e.target.closest('#menu,#menuBtn')) toggleMenu(false); });
+  $('#menu').addEventListener('click', menuClick);
+  $('#thintX').addEventListener('click', () => setTool('cursor'));
+  /* actifs */
+  $('#wlIn').addEventListener('input', rebuildWL);
+  $('#wlF').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; S.wlType = b.dataset.f; $$('#wlF .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); rebuildWL(); });
+  $('#wlC').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; S.wlCat = b.dataset.c; $$('#wlC .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); rebuildWL(); });
+  $('#wlIn').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const r = $('#wlist .wrow'); if (r) selectSym(r.dataset.s); });
+  $('#wlist').addEventListener('click', e => {
+    const st = e.target.closest('[data-fav]');
+    if (st) { e.stopPropagation(); const sy = st.dataset.fav, i = S.favs.indexOf(sy); if (i >= 0) S.favs.splice(i, 1); else S.favs.push(sy); st.setAttribute('aria-pressed', i < 0); scheduleSubs(); save(); return; }
+    const r = e.target.closest('[data-s]'); if (r) selectSym(r.dataset.s);
+  });
+  $('#wlist').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.s) selectSym(e.target.dataset.s); });
+  /* délais / types */
+  $('#tfCard').addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]'); if (t) { renderTf(t.dataset.tab); return; }
+    const v = e.target.closest('[data-tfv]'); if (v) { setTf(+v.dataset.tfv); closeSheets(); return; }
+    const c = e.target.closest('[data-ctv]'); if (c) { S.ctype = c.dataset.ctv; requestDraw(); save(); closeSheets(); return; }
+    if (e.target.closest('#colBtn')) { S.showCol = !S.showCol; renderTf(); return; }
+    if (e.target.closest('#colReset')) { S.upCol = S.downCol = null; renderTf(); requestDraw(); save(); }
+  });
+  $('#tfCard').addEventListener('change', e => {
+    const t = e.target;
+    if (t.id === 'tgTimer') S.timer = t.checked; else if (t.id === 'tgAuto') S.auto = t.checked;
+    else if (t.id === 'colUp') S.upCol = t.value; else if (t.id === 'colDown') S.downCol = t.value; else return;
+    requestDraw(); save();
+  });
+  /* indicateurs */
+  $('#indQ').addEventListener('input', renderInd);
+  $('#indList').addEventListener('click', e => {
+    const star = e.target.closest('[data-star]'); if (star) { const k = star.dataset.star, i = S.indFavs.indexOf(k); if (i >= 0) S.indFavs.splice(i, 1); else S.indFavs.push(k); renderInd(); save(); return; }
+    const row = e.target.closest('[data-id]');
+    if (row) { const inst = S.inds.find(i => i.id === row.dataset.id); if (!inst) return; if (e.target.closest('[data-eye]')) { inst.on = !inst.on; renderInd(); requestDraw(); save(); } else openIndCfg(inst.type, inst); return; }
+    const add = e.target.closest('[data-add]'); if (add) openIndCfg(add.dataset.add, null);
+  });
+  $('#indList').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const add = e.target.closest('[data-add]'); if (add) openIndCfg(add.dataset.add, null); });
+  const cfg = $('#cfgCard');
+  cfg.addEventListener('click', e => {
+    if (!CFGI) return; const d = CFGI.d;
+    const sw = e.target.closest('.swc'); if (sw) { d.cols[+sw.dataset.n] = sw.dataset.c; renderCfg(); return; }
+    const w = e.target.closest('[data-w]'); if (w) { d.w = +w.dataset.w; renderCfg(); return; }
+    if (e.target.closest('[data-del]')) { S.inds = S.inds.filter(i => i !== CFGI.inst); closeSheets(); legendKey = ''; requestDraw(); save(); return; }
+    if (e.target.closest('[data-apply]')) {
+      if (CFGI.inst) { CFGI.inst.p = d.p; CFGI.inst.cols = d.cols; CFGI.inst.w = d.w; }
+      else S.inds.push({ id: nid(), type: CFGI.type, on: true, p: d.p, cols: d.cols, w: d.w });
+      closeSheets(); legendKey = ''; calcCache.clear(); requestDraw(); save();
+    }
+  });
+  cfg.addEventListener('input', e => { if (!CFGI) return; const t = e.target; if (t.dataset.k) { const v = parseFloat(t.value); if (v > 0) CFGI.d.p[t.dataset.k] = v; } else if (t.dataset.cust != null) CFGI.d.cols[+t.dataset.cust] = t.value; });
+  /* dessins */
+  $('#drawList').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; closeSheets(); setTool(b.dataset.t); });
+  $('#dbar').addEventListener('click', e => { const d = (S.draw[S.sym] || []).find(x => x.id === S.sel); if (!d) return; const sw = e.target.closest('[data-sw]'); if (sw) { d.col = sw.dataset.sw; showDbar(); requestDraw(); save(); } else if (e.target.closest('[data-del]')) { S.draw[S.sym] = S.draw[S.sym].filter(x => x !== d); S.sel = null; showDbar(); requestDraw(); save(); } });
+  $('#legend').addEventListener('click', e => {
+    const b = e.target.closest('[data-rm]'); if (b) { S.inds = S.inds.filter(i => i.id !== b.dataset.rm); legendKey = ''; requestDraw(); save(); return; }
+    const l = e.target.closest('[data-edit]'); if (l) { const i = S.inds.find(x => x.id === l.dataset.edit); if (i) openIndCfg(i.type, i); }
+  });
+  const addTxt = () => { const d = S.txtDraw, v = $('#txtIn').value.trim(); if (d && v) { d.txt = v; (S.draw[S.sym] = S.draw[S.sym] || []).push(d); S.sel = d.id; showDbar(); save(); } S.txtDraw = null; closeSheets(); requestDraw(); };
+  $('#txtOk').addEventListener('click', addTxt); $('#txtIn').addEventListener('keydown', e => { if (e.key === 'Enter') addTxt(); });
+  $$('[data-close]').forEach(el => el.addEventListener('click', closeSheets));
+  $('#cfgCard').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheets(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeSheets(); toggleMenu(false); if (S.pending || S.tool !== 'cursor') setTool('cursor'); S.sel = null; showDbar(); requestDraw(); }
+    const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && !inField) { S.draw[S.sym] = (S.draw[S.sym] || []).filter(x => x.id !== S.sel); S.sel = null; showDbar(); requestDraw(); save(); }
+  });
+  window.addEventListener('resize', requestDraw);
+  if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', requestDraw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(requestDraw);
+}
+
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
+/* ================= Arachne : l'araignée-robot (stratégie Liquidity Reversal) =================
+   M1 : cartographie des zones de liquidité (rectangles projetés vers la droite).
+   S5 : confirmation par une bougie qui ENGLOBE ENTIÈREMENT la précédente (corps + mèches), clôture stricte au-delà.
+   Le moteur lit toujours les bougies M1 et S5 de l'actif affiché, quelle que soit la période choisie à l'écran. */
+const BOT = {
+  cfg: { on: false, zones: true, alerts: true, max: 4, filt: true },
+  sym: '', zones: new Map(), trend: null, sigs: [], queue: [], armed: null, pause: 0,
+  lastEval: '', lastZoneKey: '', lastZoneAt: 0, reject: null, bubble: '', bubUntil: 0, nextChat: 0, chip: '',
+};
+const BOT_STRAT = { zonesLookback: 200, pivotK: 3, atrN: 14, zoneMaxAtr: 1.5, zoneMinAtr: 0.35, sigTtl: 60, histTtl: 1200, minPayout: 80 };
+
+/* ---- fonctions pures (testables) ---- */
+function botPivots(B, k) {
+  const o = [];
+  for (let i = k; i < B.length - k; i++) {
+    let H = true, L = true;
+    for (let j = 1; j <= k; j++) {
+      if (B[i].h <= B[i - j].h || B[i].h < B[i + j].h) H = false;
+      if (B[i].l >= B[i - j].l || B[i].l > B[i + j].l) L = false;
+    }
+    if (H) o.push({ i, type: 'H' }); if (L) o.push({ i, type: 'L' });
+  }
+  return o;
+}
+function botFindZones(M, price, max) {
+  const B = M.slice(-BOT_STRAT.zonesLookback), n = B.length;
+  if (n < 25) return { zones: [], trend: null, atr: 0 };
+  const A = atr(B, BOT_STRAT.atrN); let a = A[n - 1];
+  if (!(a > 0)) { a = B.reduce((s, b) => s + (b.h - b.l), 0) / n; }
+  if (!(a > 0)) a = Math.abs(price) * 0.0002 || 1e-6;
+  const pv = botPivots(B, BOT_STRAT.pivotK), raw = [];
+  pv.forEach(p => {
+    const b = B[p.i], isL = p.type === 'L';
+    let lo, hi;
+    if (isL) { lo = b.l; hi = Math.min(Math.max(b.o, b.c), b.l + BOT_STRAT.zoneMaxAtr * a); hi = Math.max(hi, b.l + BOT_STRAT.zoneMinAtr * a); }
+    else { hi = b.h; lo = Math.max(Math.min(b.o, b.c), b.h - BOT_STRAT.zoneMaxAtr * a); lo = Math.min(lo, b.h - BOT_STRAT.zoneMinAtr * a); }
+    let mv = 0, jx = p.i; for (let j = p.i + 1; j <= Math.min(n - 1, p.i + 15); j++) { const v = isL ? B[j].h - b.l : b.h - B[j].l; if (v > mv) { mv = v; jx = j; } }
+    const body = Math.abs(b.c - b.o), rng = b.h - b.l, nx = B[p.i + 1];
+    let pattern = false;
+    if (isL) pattern = (Math.min(b.o, b.c) - b.l >= 2 * body && Math.min(b.o, b.c) - b.l >= .5 * rng) || (nx && b.c < b.o && nx.c > nx.o && nx.c >= b.o && nx.o <= b.c);
+    else pattern = (b.h - Math.max(b.o, b.c) >= 2 * body && b.h - Math.max(b.o, b.c) >= .5 * rng) || (nx && b.c > b.o && nx.c < nx.o && nx.c <= b.o && nx.o >= b.c);
+    let broken = -1, retest = false, touches = 0;
+    for (let j = p.i + 1; j < n; j++) {
+      const x = B[j];
+      if (x.l <= hi && x.h >= lo) touches++;
+      if (broken < 0) { if (isL ? x.c < lo - .15 * a : x.c > hi + .15 * a) broken = j; }
+      else if (x.l <= hi && x.h >= lo && (isL ? x.c < lo : x.c > hi)) retest = true;
+    }
+    const role = (isL ? broken < 0 : broken >= 0) ? 'S' : 'R';
+    raw.push({ ext: { t: B[jx].t, p: isL ? B[jx].h : B[jx].l }, key: 'z' + b.t + p.type, t: b.t, lo, hi, role, origin: p.type, i: p.i, mv: mv / a, pattern, broken: broken >= 0, retest, touches });
+  });
+  const dep = raw.slice().sort((x, y) => y.mv - x.mv).slice(0, 2).filter(z => z.mv >= 2.5).map(z => z.key);
+  raw.forEach(z => {
+    z.depart = dep.includes(z.key);
+    z.kind = z.depart ? 'départ' : z.broken ? (z.retest ? 'retest' : 'cassure') : z.pattern ? 'figure' : 'pivot';
+    z.why = ({ 'départ': "départ d'impulsion +" + z.mv.toFixed(1) + ' ATR', cassure: (z.origin === 'L' ? 'ancien support' : 'ancienne résistance') + ' cassé(e)', retest: 'niveau cassé puis retesté', figure: z.origin === 'L' ? 'avalement / mèche de rejet au creux' : 'avalement / mèche de rejet au sommet', pivot: z.origin === 'L' ? 'creux clé' : 'sommet clé' })[z.kind] + (z.touches > 1 ? ' · ' + z.touches + ' touches' : '');
+    z.score = (z.depart ? 3 : 0) + (z.broken ? 1.5 : 0) + (z.retest ? 1 : 0) + (z.pattern ? 1 : 0) + (1 - (n - 1 - z.i) / n) + Math.min(z.mv, 6) * .15 - Math.min(z.touches, 5) * .3;
+  });
+  const near = raw.filter(z => Math.abs((z.lo + z.hi) / 2 - price) < 14 * a).sort((x, y) => y.score - x.score), kept = [];
+  near.forEach(z => { if (!kept.some(k => k.role === z.role && k.lo <= z.hi && k.hi >= z.lo)) kept.push(z); });
+  const S_ = kept.filter(z => z.role === 'S'), R_ = kept.filter(z => z.role === 'R'), pick = [], half = Math.ceil(max / 2);
+  pick.push(...S_.slice(0, half), ...R_.slice(0, half));
+  kept.forEach(z => { if (pick.length < max && !pick.includes(z)) pick.push(z); });
+  const zones = pick.slice(0, max).sort((x, y) => y.score - x.score);
+  /* tendance : derniers sommets / creux + EMA */
+  const Hs = pv.filter(p => p.type === 'H').slice(-2), Ls = pv.filter(p => p.type === 'L').slice(-2);
+  let dir = 'range', line = null;
+  if (Hs.length === 2 && Ls.length === 2) {
+    const hu = B[Hs[1].i].h > B[Hs[0].i].h, lu = B[Ls[1].i].l > B[Ls[0].i].l;
+    if (hu && lu) dir = 'up'; else if (!hu && !lu) dir = 'down';
+  }
+  if (dir === 'range') { const e1 = ema(B.map(b => b.c), 20), e2 = ema(B.map(b => b.c), 50), x1 = e1[n - 1], x2 = e2[n - 1]; if (x1 != null && x2 != null && Math.abs(x1 - x2) > .6 * a) dir = x1 > x2 ? 'up' : 'down'; }
+  if (dir === 'up' && Ls.length === 2) line = { a: { t: B[Ls[0].i].t, p: B[Ls[0].i].l }, b: { t: B[Ls[1].i].t, p: B[Ls[1].i].l } };
+  else if (dir === 'down' && Hs.length === 2) line = { a: { t: B[Hs[0].i].t, p: B[Hs[0].i].h }, b: { t: B[Hs[1].i].t, p: B[Hs[1].i].h } };
+  return { zones, trend: { dir, line, key: dir + (line ? line.b.t : ''), why: dir === 'range' ? 'pas de structure claire' : line ? (dir === 'up' ? 'creux de plus en plus hauts' : 'sommets de plus en plus bas') : (dir === 'up' ? 'EMA20 au-dessus de EMA50' : 'EMA20 sous EMA50') }, atr: a };
+}
+/* confirmation S5 : englobement complet et clôture stricte au-delà de l'extrême précédent */
+function botS5Signal(S5, zones, opt) {
+  const n = S5.length; if (n < 8 || !zones.length) return {};
+  const cur = S5[n - 1], prev = S5[n - 2], rs = S5.slice(-30).map(b => b.h - b.l).sort((x, y) => x - y), med = rs[rs.length >> 1] || 0;
+  let rej = null;
+  for (const z of zones) {
+    const hgt = z.hi - z.lo, tol = hgt * .25;
+    const long = z.role === 'S';
+    if (long) {
+      const mnL = Math.min(prev.l, cur.l); if (!(mnL <= z.hi + tol && mnL >= z.lo - hgt - tol)) continue;
+      if (!(prev.c < prev.o && cur.c > cur.o)) continue;
+      if (!(cur.h >= prev.h && cur.l <= prev.l)) continue;
+      if (!(cur.c > prev.h)) { rej = 'seule la mèche haute dépasse : rejeté'; continue; }
+      if (cur.h - cur.c > .5 * (cur.c - cur.o)) { rej = 'grande mèche haute de rejet : rejeté'; continue; }
+      if (opt && opt.filt && med > 0 && cur.h - cur.l > 3.5 * med) { rej = 'bougie S5 anormale : ignorée'; continue; }
+      return { sig: { side: 'call', z, bar: cur, tag: cur.l < prev.l ? 'balayage' : '' } };
+    } else {
+      const mxH = Math.max(prev.h, cur.h); if (!(mxH >= z.lo - tol && mxH <= z.hi + hgt + tol)) continue;
+      if (!(prev.c > prev.o && cur.c < cur.o)) continue;
+      if (!(cur.h >= prev.h && cur.l <= prev.l)) continue;
+      if (!(cur.c < prev.l)) { rej = 'seule la mèche basse dépasse : rejeté'; continue; }
+      if (cur.c - cur.l > .5 * (cur.o - cur.c)) { rej = 'grande mèche basse de rejet : rejeté'; continue; }
+      if (opt && opt.filt && med > 0 && cur.h - cur.l > 3.5 * med) { rej = 'bougie S5 anormale : ignorée'; continue; }
+      return { sig: { side: 'put', z, bar: cur, tag: cur.h > prev.h ? 'balayage' : '' } };
+    }
+  }
+  return rej ? { rej } : {};
+}
+
+/* ---- moteur (données) ---- */
+const botNow = () => Date.now() / 1000;
+function botSay(txt, ms, alertOnly) { if (!alertOnly) return; BOT.bubble = txt; BOT.bubUntil = Date.now() + (ms || 4200); }
+function botReset() {
+  BOT.sym = S.sym; BOT.zones.clear(); BOT.trend = null; BOT.queue.length = 0; BOT.armed = null; BOT.lastEval = ''; BOT.lastZoneKey = ''; BOT.lastZoneAt = 0; BOT.reject = null;
+}
+function botSymSigs() { return BOT.sigs.filter(s => s.sym === S.sym); }
+function botStep() {
+  const sym = S.sym; if (!BOT.cfg.on || !sym) { BOT.chip = ''; botChip(); return; }
+  if (BOT.sym !== sym) botReset();
+  ensure(sym, 60); ensure(sym, 5);
+  const per = store[sym] || {}, m1 = per[60], s5 = per[5], px = last[sym], nowS = botNow();
+  BOT.sigs = BOT.sigs.filter(s => nowS - s.t < BOT_STRAT.histTtl);
+  if (BOT.pause > Date.now()) { BOT.armed = null; botChip(); return; }
+  if (!m1 || m1.length < 30 || !(px > 0)) { botChip(); return; }
+  /* 1) zones M1 : recalcul à chaque nouvelle bougie M1 ou toutes les 6 s */
+  const lk = m1[m1.length - 1].t + '|' + BOT.cfg.max;
+  if (!BOT.hold && (lk !== BOT.lastZoneKey || Date.now() - BOT.lastZoneAt > 6000)) {
+    BOT.lastZoneKey = lk; BOT.lastZoneAt = Date.now();
+    const r = botFindZones(m1, px, BOT.cfg.max), seen = new Set();
+    r.zones.forEach(z => {
+      seen.add(z.key); const o = BOT.zones.get(z.key);
+      if (o) { if (!o.redo && !o.erasing) { Object.assign(o, z); o.gone = false; } }
+      else { const it = Object.assign({ anim: BOT.cfg.zones ? 0 : 1, born: Date.now(), gone: false, fade: 1 }, z); BOT.zones.set(z.key, it); if (BOT.cfg.zones) BOT.queue.push({ kind: 'zone', key: z.key }); }
+    });
+    BOT.zones.forEach((z, k) => { if (!seen.has(k) && !z.gone && !z.erasing && !z.redo) { z.gone = true; z.goneAt = Date.now(); if (!BOT.eraseQ.includes(k)) BOT.eraseQ.push(k); } });
+    if (!BOT.trend || BOT.trend.key !== r.trend.key) { const keep = BOT.trend && BOT.trend.line && r.trend.line && BOT.trend.dir === r.trend.dir; BOT.trend = Object.assign({ anim: BOT.cfg.zones && r.trend.line && !keep ? 0 : 1 }, r.trend); if (BOT.cfg.zones && r.trend.line && !keep) BOT.queue.push({ kind: 'trend' }); }
+  }
+  /* 2) le prix est-il dans une zone ? */
+  BOT.armed = null;
+  for (const z of BOT.zones.values()) { if (z.gone) continue; const t = (z.hi - z.lo) * .25; if (px >= z.lo - t && px <= z.hi + t) { BOT.armed = z.key; break; } }
+  /* 3) confirmation S5 sur la dernière bougie fermée */
+  if (s5 && s5.length > 10) {
+    let k = s5.length - 1; while (k > 0 && s5[k].t + 5 > nowS) k--;
+    const closed = s5.slice(0, k + 1), c = closed[closed.length - 1], id = sym + '|' + c.t;
+    if (c && id !== BOT.lastEval) {
+      BOT.lastEval = id;
+      if (nowS - c.t < 14) {
+        const zs = [...BOT.zones.values()].filter(z => !z.gone), r = botS5Signal(closed.slice(-40), zs, { filt: BOT.cfg.filt });
+        if (r.sig) botFire(r.sig);
+        else if (r.rej && BOT.armed) { BOT.reject = { msg: r.rej, at: Date.now() }; botSay('Hmm… ' + r.rej, 4500); SP.expr = 'hmm'; SP.exprUntil = Date.now() + 2600; }
+      }
+    }
+  }
+  botChip();
+}
+function botFire(sg, demo) {
+  const z = sg.z || {}, b = sg.bar, sym = S.sym;
+  if (!demo && BOT.sigs.some(s => s.sym === sym && s.zkey === z.key && botNow() - s.t < BOT_STRAT.sigTtl)) return;
+  const pay = META[sym] && META[sym].payout, low = pay && pay < BOT_STRAT.minPayout;
+  const s = { id: nid(), sym, side: sg.side, t: b.t + 5, p: b.c, h: b.h, l: b.l, zkey: z.key, role: z.role, kind: z.kind || '', tag: sg.tag || '', demo: !!demo, low: !!low, pay: pay || 0 };
+  BOT.sigs.push(s);
+  const word = s.side === 'call' ? 'CALL' : 'PUT', zname = (z.role === 'S' ? 'support' : 'résistance') + (z.kind ? ' ' + z.kind : '');
+  const msg = (demo ? '[DÉMO] ' : '') + word + ' · ' + pretty(sym) + ' · englobante S5 confirmée sur ' + zname + (s.tag ? ' (' + s.tag + ')' : '') + (low ? ' · payout ' + pay + '% faible' : '');
+  if (BOT.cfg.alerts) { toast(msg, 'alert'); beep(); }
+  botCelebrate(s); botSay(word + ' confirmé ✓ — englobante S5 sur ' + zname, 7000, true); botRender(); requestDraw();
+}
+
+/* ================= L'araignée ================= */
+/* Elle dort hors de l'écran. On l'appelle avec le bouton rond sur le graphique : elle entre, agit comme une personne
+   (elle appuie vraiment sur les boutons de l'interface), efface ses tracés ratés puis trace les nouveaux,
+   attend les confirmations en se baladant, sort quelques secondes de l'écran, revient. */
+Object.assign(BOT, { eraseQ: [], present: false, tok: 0, tfBefore: null, celebrate: null, redo: false, wipe: false });
+/* Gabarit de l'araignée (coordonnées normalisées 0..1) : petit corps, 8 longues pattes articulées */
+const RIG = {
+  body: { top: [.555, .482], bottom: [.335, .562], pivot: [.525, .493] },
+  legs: [
+    { side: 'left', order: 1, pts: [[.375, .548], [.215, .305], [.275, .145], [.140, .220]] },
+    { side: 'left', order: 2, pts: [[.435, .526], [.285, .475], [.190, .575], [.015, .515]] },
+    { side: 'left', order: 3, pts: [[.485, .508], [.255, .620], [.210, .720], [.095, .855]] },
+    { side: 'left', order: 4, pts: [[.520, .495], [.365, .655], [.230, .835], [.155, .995]] },
+    { side: 'right', order: 1, pts: [[.355, .555], [.575, .165], [.485, .005]] },
+    { side: 'right', order: 2, pts: [[.415, .534], [.725, .315], [.855, .275], [.840, .375]] },
+    { side: 'right', order: 3, pts: [[.465, .515], [.655, .520], [.775, .755], [.935, .965]] },
+    { side: 'right', order: 4, pts: [[.505, .501], [.555, .680], [.580, .835], [.550, .995]] },
+  ],
+};
+const SP = { ang: 0, x: -300, y: 200, vx: 0, vy: 0, R: 10, hue: 187, tx: -300, ty: 200, speed: 90, mode: 'move', free: false, t: 0, by: 0, parts: [], feet: [], S: 160, init: false, force: 0, leaving: false, taps: [], expr: 'happy', exprUntil: 0 };
+[-1, 1].forEach(sd => { for (let k = 0; k < 4; k++) SP.feet.push({ k, s: sd, grp: (k + (sd > 0 ? 1 : 0)) & 1, x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, rx: 0, ry: 0, t: -1, h: 0, dur: .12, init: false }); });
+const hsl = (h, s, l, a) => `hsla(${((h % 360) + 360) % 360},${s}%,${l}%,${a == null ? 1 : a})`;
+const hueLerp = (a, b, k) => { const d = ((b - a + 540) % 360) - 180; return a + d * k; };
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+function botScr(t, p) { return G ? [G.fiToX(G.timeToFi(t)), G.pToY(p)] : null; }
+function botZoneRect(z) {
+  if (!G) return null; const x0 = clamp(G.fiToX(G.timeToFi(z.t)), 6, G.plotW - 30), x1 = G.plotW - 6;
+  let y1 = G.pToY(z.hi), y2 = G.pToY(z.lo); if (y2 - y1 < 4) { const m = (y1 + y2) / 2; y1 = m - 2; y2 = m + 2; }
+  return { x0, x1, y1, y2 };
+}
+function botTrendPts() {
+  const T = BOT.trend; if (!T || !T.line || !G) return null;
+  const A = botScr(T.line.a.t, T.line.a.p), B = botScr(T.line.b.t, T.line.b.p); if (!A || !B) return null;
+  const dx = B[0] - A[0]; if (Math.abs(dx) < 1) return null; const k = (G.plotW - 8 - A[0]) / dx;
+  return [A, [A[0] + dx * k, A[1] + (B[1] - A[1]) * k]];
+}
+function botPath(it) {
+  if (it.kind === 'zone') { const z = BOT.zones.get(it.key), r = z && botZoneRect(z); return r ? [[r.x0, r.y1], [r.x1, r.y1], [r.x1, r.y2], [r.x0, r.y2], [r.x0, r.y1]] : null; }
+  return botTrendPts();
+}
+function pathAt(P, f) {
+  let L = 0; const seg = []; for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); seg.push(l); L += l; }
+  let d = f * L; for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const u = seg[i] ? clamp(d / seg[i], 0, 1) : 1; return [P[i][0] + (P[i + 1][0] - P[i][0]) * u, P[i][1] + (P[i + 1][1] - P[i][1]) * u]; } d -= seg[i]; }
+  return P[P.length - 1];
+}
+function botTrashPos(z) { const r = botZoneRect(z); if (!r) return null; const up = r.y1 > (G ? G.padT : 0) + 40; return [clamp(r.x0 + 46, 30, G.plotW - 40), up ? r.y1 - 22 : r.y2 + 22]; }
+function botBurst(x, y, n, hue) { for (let i = 0; i < n; i++) SP.parts.push({ x, y, vx: (Math.random() - .5) * 220, vy: -40 - Math.random() * 170, life: .9 + Math.random() * .7, age: 0, hue: hue + Math.random() * 60 - 30, sz: 2.5 + Math.random() * 3.5 }); }
+function botCelebrate(s) { BOT.celebrate = s.id; }
+
+/* ---- araignée v3 : petit corps glacé et lumineux, 8 pattes à 2 segments, orientée dans le sens de la marche ---- */
+const LEGS = [ /* repère corps (unités u) : +x = devant. hip = attache, rest = pied au repos, L = fémur / tibia (≈ 1,13 × la portée : pattes presque droites), b = sens du genou (vers l'extérieur) */
+  { hip: [.30, .09], rest: [.88, .50], L: [.40, .40], b: [.2, 1] },
+  { hip: [.20, .11], rest: [.52, .92], L: [.50, .50], b: [.1, 1] },
+  { hip: [.08, .11], rest: [-.14, .94], L: [.49, .49], b: [-.1, 1] },
+  { hip: [-.04, .10], rest: [-.74, .72], L: [.54, .54], b: [-.2, 1] },
+];
+const spRestW = f => { const L = LEGS[f.k], c = Math.cos(SP.ang), s = Math.sin(SP.ang), lx = L.rest[0] * SP.S, ly = f.s * L.rest[1] * SP.S; return [SP.x + lx * c - ly * s, SP.y + lx * s + ly * c]; };
+function botBrain(dt) {
+  const W = innerWidth, H = innerHeight;
+  SP.S = clamp(Math.min(W, H) * .075, 26, 44); SP.R = SP.S * .2; const u = SP.S;
+  if (!SP.init) { SP.x = -u * 2; SP.y = H * .5; SP.tx = SP.x; SP.ty = SP.y; SP.init = true; }
+  /* couleur : glisse doucement dans le spectre, et prend une teinte vive selon l'événement (vert / rose / ambre) */
+  const ht = SP.force || (195 + Math.sin(SP.t * .21) * 80 + Math.sin(SP.t * .07) * 40); SP.hue = hueLerp(SP.hue, ht, Math.min(1, dt * (SP.force ? 5 : 1.2)));
+  const dx = SP.tx - SP.x, dy = SP.ty - SP.y, d = Math.hypot(dx, dy), ox = SP.x, oy = SP.y;
+  if (SP.mode === 'follow') { let mx = dx * Math.min(1, dt * 10), my = dy * Math.min(1, dt * 10); const l = Math.hypot(mx, my), cap = u * 18 * dt; if (l > cap) { mx *= cap / l; my *= cap / l; } SP.x += mx; SP.y += my; SP.vx = mx / dt; SP.vy = my / dt; }
+  else { const sp2 = Math.min(SP.speed, u * 11, d * 4), vx = d > 1 ? dx / d * sp2 : 0, vy = d > 1 ? dy / d * sp2 : 0; SP.vx += (vx - SP.vx) * Math.min(1, dt * 7); SP.vy += (vy - SP.vy) * Math.min(1, dt * 7); SP.x += SP.vx * dt; SP.y += SP.vy * dt; }
+  if (!SP.free) { SP.x = clamp(SP.x, 10, W - 10); SP.y = clamp(SP.y, 10, H - 10); }
+  SP.t += dt; SP.by = 0;
+  const sp = Math.hypot(SP.vx, SP.vy);
+  if (sp > 10) { const ta = Math.atan2(SP.vy, SP.vx); let da = ta - SP.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); SP.ang += da * Math.min(1, dt * 9); }
+  /* pas : allure tétrapode, un groupe de 4 pattes avance pendant que l'autre reste posé */
+  const air = [0, 0], over = [0, 0], STR = u * .34, LIM = u * .62;
+  SP.feet.forEach(f => { const [rx, ry] = spRestW(f); f.rx = rx; f.ry = ry; if (!f.init) { f.x = rx; f.y = ry; f.init = true; } if (f.t >= 0) air[f.grp]++; else over[f.grp] = Math.max(over[f.grp], Math.hypot(f.x - rx, f.y - ry)); });
+  const ux = sp > 10 ? SP.vx / sp : 0, uy = sp > 10 ? SP.vy / sp : 0;
+  const launch = (g, dur) => SP.feet.forEach(f => { if (f.grp !== g || f.t >= 0) return; f.fx = f.x; f.fy = f.y; f.tx = f.rx + ux * STR * .9; f.ty = f.ry + uy * STR * .9; f.t = 0; f.dur = dur; });
+  if (!air[0] && !air[1]) { const g = over[0] >= over[1] ? 0 : 1; if (over[g] > (sp > 10 ? STR * .8 : STR * 1.5)) launch(g, clamp(STR * 2 / Math.max(sp, 60), .06, .2)); }
+  else if (Math.max(over[0], over[1]) > LIM) { const g = air[0] ? 1 : 0; if (over[g] > LIM) launch(g, .07); }
+  SP.feet.forEach(f => { if (f.t < 0) { f.h = 0; return; } f.t += dt / (f.dur || .12); if (f.t >= 1) { f.t = -1; f.x = f.tx; f.y = f.ty; f.h = 0; return; } const e = ease(f.t); f.x = f.fx + (f.tx - f.fx) * e; f.y = f.fy + (f.ty - f.fy) * e; f.h = Math.sin(Math.PI * f.t); });
+  SP.parts.forEach(p => { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; }); SP.parts = SP.parts.filter(p => p.age < p.life);
+  SP.taps.forEach(t => { t.age += dt; }); SP.taps = SP.taps.filter(t => t.age < .55);
+  if (SP.leaving && (SP.x < -u * 1.6 || SP.x > W + u * 1.6)) { SP.leaving = false; SP.free = false; }
+}
+function botDrawSpider(ctx, C) {
+  const u = SP.S, h = SP.hue, ca = Math.cos(SP.ang), sa = Math.sin(SP.ang), tt = SP.t;
+  const loc = (wx, wy) => { const dx = wx - SP.x, dy = wy - SP.y; return [(dx * ca + dy * sa) / u, (-dx * sa + dy * ca) / u]; };
+  ctx.save(); ctx.translate(SP.x, SP.y); ctx.rotate(SP.ang); ctx.scale(u, u); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const glow = hsl(h, 100, 66, .95), out = hsl(h, 95, 58, .3), mid = hsl(h, 85, 74, .92), core = hsl(h, 55, 94, .85);
+  const knees = SP.feet.map(f => {
+    const L = LEGS[f.k], hip = [L.hip[0], f.s * L.hip[1]]; let foot = loc(f.x, f.y), vx = foot[0] - hip[0], vy = foot[1] - hip[1], d = Math.hypot(vx, vy) || 1e-3;
+    const R = (L.L[0] + L.L[1]) * .985; if (d > R) { foot = [hip[0] + vx / d * R, hip[1] + vy / d * R]; vx = foot[0] - hip[0]; vy = foot[1] - hip[1]; d = R; }
+    d = Math.max(d, Math.abs(L.L[0] - L.L[1]) + .02); const a = L.L[0], b = L.L[1], xx = (d * d + a * a - b * b) / (2 * d), yy = Math.sqrt(Math.max(a * a - xx * xx, 0)), ex = vx / d, ey = vy / d;
+    let px = -ey, py = ex; if (px * L.b[0] + py * f.s * L.b[1] < 0) { px = -px; py = -py; }
+    return { hip, foot, knee: [hip[0] + ex * xx + px * yy, hip[1] + ey * xx + py * yy], up: f.h || 0 };
+  });
+  const seg = (A, B, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); };
+  ctx.shadowColor = glow; ctx.shadowBlur = 8;
+  knees.forEach(k => { const w = .082 + k.up * .015; seg(k.hip, k.knee, w * 1.9, out); seg(k.knee, k.foot, w * 1.3, out); });
+  ctx.shadowBlur = 0;
+  knees.forEach(k => { const w = .082 + k.up * .015; seg(k.hip, k.knee, w, mid); seg(k.knee, k.foot, w * .66, mid); seg(k.hip, k.knee, w * .3, core); seg(k.knee, k.foot, w * .2, core); ctx.fillStyle = core; ctx.beginPath(); ctx.arc(k.knee[0], k.knee[1], w * .55, 0, 6.3); ctx.fill(); });
+  /* corps : abdomen, thorax, tête — dégradé glacé translucide */
+  const pulse = 8 + Math.sin(tt * 3) * 3;
+  const blob = (cx, cy, rx, ry) => { const g = ctx.createRadialGradient(cx - rx * .25, cy - ry * .3, .01, cx, cy, Math.max(rx, ry)); g.addColorStop(0, hsl(h, 70, 93, .96)); g.addColorStop(.6, hsl(h, 85, 70, .9)); g.addColorStop(1, hsl(h, 90, 52, .85)); ctx.fillStyle = g; ctx.strokeStyle = hsl(h, 100, 88, .75); ctx.lineWidth = .028; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.3); ctx.fill(); ctx.stroke(); };
+  ctx.shadowColor = glow; ctx.shadowBlur = pulse; blob(-.34, 0, .35, .25); ctx.shadowBlur = 4; blob(.1, 0, .24, .19); blob(.33, 0, .11, .1); ctx.shadowBlur = 0;
+  ctx.fillStyle = hsl(h, 70, 32, .32); ctx.beginPath(); ctx.ellipse(-.38, 0, .14, .09, 0, 0, 6.3); ctx.fill(); ctx.beginPath(); ctx.ellipse(.08, 0, .07, .1, 0, 0, 6.3); ctx.fill();
+  ctx.strokeStyle = hsl(h, 70, 34, .3); ctx.lineWidth = .025; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-.2 - i * .12, -.15 + i * .02); ctx.lineTo(-.28 - i * .12, 0); ctx.lineTo(-.2 - i * .12, .15 - i * .02); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; [-1, 1].forEach(s => { ctx.beginPath(); ctx.arc(.4, s * .04, .022, 0, 6.3); ctx.fill(); });
+  ctx.restore();
+  /* appuis (doigt virtuel) */
+  SP.taps.forEach(t => { const k = t.age / .55; ctx.strokeStyle = hsl(h + 153, 100, 66, 1 - k); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.x, t.y, 4 + k * 16, 0, 6.3); ctx.stroke(); ctx.fillStyle = hsl(h + 153, 100, 66, (1 - k) * .55); ctx.beginPath(); ctx.arc(t.x, t.y, 3, 0, 6.3); ctx.fill(); });
+}
+function botDrawFx(ctx, C) {
+  const t = Date.now() / 1000;
+  /* un menu / une fenêtre est ouvert : les repères du graphique ne doivent pas se dessiner par-dessus */
+  if (!$('#menu').hidden || document.querySelector('.sheet:not([hidden])')) { SP.parts.forEach(p => { const a = 1 - p.age / p.life; ctx.fillStyle = hsl(p.hue, 90, 66, a); ctx.beginPath(); ctx.arc(p.x, p.y, p.sz / 2, 0, 6.3); ctx.fill(); }); return; }
+  if (BOT.present && BOT.armed && BOT.zones.get(BOT.armed) && G) { const r = botZoneRect(BOT.zones.get(BOT.armed)); if (r) { const k = (Math.sin(t * 4) + 1) / 2, col = BOT.zones.get(BOT.armed).role === 'S' ? C.up : C.down; ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = .35 + .5 * k; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12 * k; ctx.beginPath(); ctx.roundRect(r.x0, r.y1, r.x1 - r.x0, r.y2 - r.y1, 6); ctx.stroke(); ctx.restore(); } }
+  botSymSigs().forEach(s => {
+    const age = botNow() - s.t; if (age > BOT_STRAT.sigTtl || !G) return; const p = botScr(s.t, s.side === 'call' ? s.l : s.h); if (!p) return;
+    const col = s.side === 'call' ? C.up : C.down, yy = p[1] + (s.side === 'call' ? 16 : -16), rr = 15 + ((t * 18) % 18);
+    ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 1 - ((t * 18) % 18) / 18; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], yy, rr, 0, 6.3); ctx.stroke(); ctx.globalAlpha = .95; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p[0], yy, 19, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - age / BOT_STRAT.sigTtl)); ctx.stroke(); ctx.restore();
+  });
+  /* zone sélectionnée avant effacement : poignées + corbeille */
+  BOT.zones.forEach(z => {
+    if (!z.sel) return; const r = botZoneRect(z), tp = botTrashPos(z); if (!r || !tp) return;
+    ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.roundRect(r.x0 - 2, r.y1 - 2, r.x1 - r.x0 + 4, r.y2 - r.y1 + 4, 7); ctx.stroke(); ctx.setLineDash([]);
+    [[r.x0, r.y1], [r.x1, r.y1], [r.x0, r.y2], [r.x1, r.y2]].forEach(c => { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#009af9'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c[0], c[1], 4.5, 0, 6.3); ctx.fill(); ctx.stroke(); });
+    ctx.fillStyle = '#1b2335'; ctx.beginPath(); ctx.arc(tp[0], tp[1], 15, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#f0634b'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.translate(tp[0] - 8, tp[1] - 8); ctx.scale(16 / 24, 16 / 24); ctx.strokeStyle = '#ff8a78'; ctx.lineWidth = 2.2; ctx.stroke(new Path2D('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13')); ctx.restore();
+  });
+  SP.parts.forEach(p => { const a = 1 - p.age / p.life; ctx.fillStyle = hsl(p.hue, 90, 66, a); ctx.beginPath(); ctx.arc(p.x, p.y, p.sz / 2, 0, 6.3); ctx.fill(); });
+}
+function botDrawBubble(ctx, C, W) {
+  if (!BOT.bubble || BOT.bubUntil < Date.now()) return;
+  ctx.font = '600 12px "Noto Sans", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(BOT.bubble).width + 22, bh = 26, bx = clamp(SP.x - tw / 2, 6, W - tw - 6), by = Math.max(6, SP.y - SP.S * .9 - bh), al = clamp((BOT.bubUntil - Date.now()) / 300, 0, 1);
+  ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = '#1b2335'; ctx.strokeStyle = hsl(SP.hue, 80, 62, .9); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(bx, by, tw, bh, 13); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#f1f4fa'; ctx.fillText(BOT.bubble, bx + 11, by + bh / 2 + .5); ctx.restore();
+}
+
+/* ---- couche tracée sur le graphique (zones, tendance, signaux), appelée par draw() : reste visible quand elle est partie ---- */
+function botLayer(ctx, C, sx, sy, plotW, padT, mainH, dig) {
+  if (!S.sym || BOT.sym !== S.sym || (!BOT.zones.size && !BOT.trend && !BOT.sigs.length)) return;
+  ctx.save(); ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  if (BOT.cfg.zones) {
+    BOT.zones.forEach((z, k) => {
+      const r = botZoneRect(z); if (!r) return; const an = z.anim == null ? 1 : z.anim, col = z.role === 'S' ? C.up : C.down, al = (z.gone ? .4 : 1) * (z.fade != null ? z.fade : 1);
+      if (r.y2 < padT || r.y1 > padT + mainH) return;
+      ctx.globalAlpha = al * an; const gr = ctx.createLinearGradient(r.x0, 0, r.x1, 0); gr.addColorStop(0, col + '40'); gr.addColorStop(1, col + '0d'); ctx.fillStyle = gr; ctx.beginPath(); ctx.roundRect(r.x0, r.y1, r.x1 - r.x0, r.y2 - r.y1, 6); ctx.fill();
+      ctx.globalAlpha = al; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash(z.gone ? [4, 4] : []);
+      if (an < 1) { const P = [[r.x0, r.y1], [r.x1, r.y1], [r.x1, r.y2], [r.x0, r.y2], [r.x0, r.y1]]; let tot = 0; for (let i = 1; i < P.length; i++) tot += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); let rem = an * tot; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length && rem > 0; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]), u = Math.min(1, rem / l); ctx.lineTo(P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u); rem -= l; } ctx.stroke(); }
+      else { ctx.beginPath(); ctx.roundRect(r.x0 + .5, r.y1 + .5, r.x1 - r.x0, r.y2 - r.y1, 6); ctx.stroke(); }
+      ctx.setLineDash([]);
+      { const pv = botScr(z.t, z.origin === 'L' ? z.lo : z.hi), ex = z.mv >= 2 && z.ext ? botScr(z.ext.t, z.ext.p) : null;
+        if (pv && an > .02) { ctx.globalAlpha = al * Math.min(1, an * 3); if (ex && ex[0] > pv[0]) { ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(pv[0], pv[1]); ctx.lineTo(ex[0], ex[1]); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ex[0], ex[1], 3, 0, 6.3); ctx.fill(); ctx.fillText('+' + z.mv.toFixed(1) + ' ATR', ex[0] + 6, ex[1] + (z.origin === 'L' ? -7 : 7)); }
+          ctx.fillStyle = '#ff4d7e'; ctx.beginPath(); ctx.arc(pv[0], pv[1], 3.6, 0, 6.3); ctx.fill(); ctx.strokeStyle = C.fg; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(pv[0], pv[1], 6.5, 0, 6.3); ctx.stroke(); } }
+      if (an >= 1) { const lab = (z.role === 'S' ? 'SUPPORT' : 'RÉSISTANCE') + ' · ' + (z.why || z.kind), flat = r.y2 - r.y1 < 16, ly = r.y1 + (flat ? -10 : 11), mw = Math.max(40, r.x1 - r.x0 - 14), w = Math.min(ctx.measureText(lab).width + 14, mw); ctx.globalAlpha = al * .94; ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(r.x0 + 6, ly - 8, w, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(lab, r.x0 + 13, ly + .5, w - 12); }
+    });
+    const T = BOT.trend, P = botTrendPts();
+    if (T && P) {
+      const an = T.anim == null ? 1 : T.anim, col = T.dir === 'up' ? '#35c99a' : '#f2728c', q = pathAt(P, an);
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.setLineDash([7, 6]); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]);
+      [T.line.a, T.line.b].forEach(pt => { const s = botScr(pt.t, pt.p); ctx.fillStyle = '#ff4d7e'; ctx.beginPath(); ctx.arc(s[0], s[1], 3.6, 0, 6.3); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(s[0], s[1], 6.5, 0, 6.3); ctx.stroke(); });
+      if (an >= 1) { const lab = (T.dir === 'up' ? '↗ Haussière' : '↘ Baissière') + ' · ' + T.why, w = ctx.measureText(lab).width + 16, lx = clamp(q[0] - w - 10, 8, plotW - w - 8), ly = clamp(q[1] + (T.dir === 'up' ? 18 : -18), padT + 12, padT + mainH - 12); ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(lx, ly - 9, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(lab, lx + 8, ly + .5); }
+    } else if (T && T.dir === 'range') { ctx.globalAlpha = .9; ctx.fillStyle = C.muted; ctx.fillText('↔ Range · ' + T.why, plotW - 190, padT + mainH - 10); }
+  }
+  botSymSigs().forEach(s => {
+    const p = botScr(s.t, s.side === 'call' ? s.l : s.h); if (!p || p[0] < -20 || p[0] > plotW + 20) return;
+    const age = botNow() - s.t, fresh = age < BOT_STRAT.sigTtl, col = s.side === 'call' ? C.up : C.down, up = s.side === 'call', yy = p[1] + (up ? 16 : -16);
+    ctx.globalAlpha = fresh ? 1 : .6; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = fresh ? 12 : 0;
+    ctx.beginPath(); if (up) { ctx.moveTo(p[0], yy - 9); ctx.lineTo(p[0] + 8, yy + 6); ctx.lineTo(p[0] - 8, yy + 6); } else { ctx.moveTo(p[0], yy + 9); ctx.lineTo(p[0] + 8, yy - 6); ctx.lineTo(p[0] - 8, yy - 6); } ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
+    const lab = (s.demo ? 'DÉMO ' : '') + (up ? 'CALL' : 'PUT') + ' ✓ S5', w = ctx.measureText(lab).width + 16, lx = clamp(p[0] - w / 2, 4, plotW - w - 4), ly = yy + (up ? 24 : -24);
+    ctx.beginPath(); ctx.roundRect(lx, ly - 9, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(lab, lx + 8, ly + .5);
+  });
+  ctx.restore();
+}
+
+/* ================= Le chef d'orchestre : elle agit étape par étape, visiblement ================= */
+class Cancel {}
+const bSleep = ms => new Promise(r => setTimeout(r, ms));
+const botAlive = tok => BOT.present && BOT.tok === tok;
+async function bw(tok, ms) { const end = Date.now() + ms; while (Date.now() < end) { if (!botAlive(tok)) throw new Cancel(); await bSleep(Math.min(70, Math.max(1, end - Date.now()))); } }
+async function bUntil(tok, cond, max) { const end = Date.now() + (max || 4000); while (Date.now() < end) { if (!botAlive(tok)) throw new Cancel(); if (cond()) return true; await bSleep(60); } return false; }
+async function bGo(tok, x, y, o = {}) { SP.tx = x; SP.ty = y; SP.speed = o.speed || 110; SP.mode = 'move'; SP.free = !!o.free; await bUntil(tok, () => Math.hypot(SP.x - x, SP.y - y) < (o.near || 12), o.max || 7000); }
+/* appuyer sur un bouton de l'interface : elle marche dessus, l'anneau d'appui s'affiche, puis le vrai clic part */
+async function bTap(tok, el) {
+  if (!el) return false; const r = el.getBoundingClientRect(); if (!r.width) return false;
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  await bGo(tok, clamp(cx - SP.R * 2.4, 14, innerWidth - 14), clamp(cy + SP.R * 1.4, 14, innerHeight - 14), { speed: 260, near: SP.R * 1.2, max: 3500 });
+  SP.taps.push({ x: cx, y: cy, age: 0 }); await bw(tok, 170); el.click(); await bw(tok, 380); return true;
+}
+async function bUseTool(tok, tool) {
+  if (!(await bTap(tok, $('#menuBtn')))) { setTool(tool); return; }
+  if (!(await bTap(tok, $('[data-m="draw"]')))) { toggleMenu(false); setTool(tool); return; }
+  if (!(await bTap(tok, $('#drawList [data-t="' + tool + '"]')))) { closeSheets(); setTool(tool); }
+}
+async function bSetTf(tok, tf) {
+  if (S.tf === tf) return;
+  if (!(await bTap(tok, $('#menuBtn')))) { setTf(tf); return; }
+  if (!(await bTap(tok, $('[data-m="tf"]')))) { toggleMenu(false); setTf(tf); return; }
+  if (!(await bTap(tok, $('#tfCard [data-tfv="' + tf + '"]')))) { closeSheets(); setTf(tf); }
+  await bw(tok, 300);
+}
+async function bBuild(tok, it) {
+  const o = it.kind === 'zone' ? BOT.zones.get(it.key) : BOT.trend;
+  if (!o || o.gone || o.erasing || !BOT.cfg.zones) { if (o) o.anim = 1; return; }
+  { const tool = it.kind === 'zone' ? 'rect' : 'trend'; if (S.tool !== tool) await bUseTool(tok, tool); }
+  let P = botPath(it); if (!P) { o.anim = 1; setTool('cursor'); return; }
+  await bGo(tok, P[0][0], P[0][1], { speed: 240, near: SP.R * 1.4, max: 4000 });
+  SP.taps.push({ x: P[0][0], y: P[0][1], age: 0 }); await bw(tok, 170);
+  SP.mode = 'follow'; SP.force = it.kind === 'zone' ? (o.role === 'S' ? 150 : 345) : 45; const dur = it.kind === 'zone' ? 1900 : 1500, t0 = Date.now();
+  try {
+    for (;;) { const f = clamp((Date.now() - t0) / dur, 0, 1); P = botPath(it) || P; const q = pathAt(P, ease(f)); SP.tx = q[0]; SP.ty = q[1]; o.anim = ease(f); requestDraw(); if (f >= 1) break; await bw(tok, 16); }
+  } finally { SP.mode = 'move'; SP.force = 0; o.anim = 1; const nx = BOT.queue[0]; if (!(nx && nx.kind === it.kind)) setTool('cursor'); requestDraw(); }
+  const e = P[P.length - 1]; SP.taps.push({ x: e[0], y: e[1], age: 0 }); await bw(tok, 300);
+}
+async function bErase(tok, key) {
+  const z = BOT.zones.get(key); if (!z || !(z.gone || z.redo) || z.erasing) return; z.erasing = true;
+  const r = botZoneRect(z); if (!r) { BOT.zones.delete(key); return; }
+  const px = clamp(r.x0 + (r.x1 - r.x0) * .4, 20, G.plotW - 20), py = (r.y1 + r.y2) / 2;
+  try {
+    await bGo(tok, px, py, { speed: 240, near: SP.R * 1.5, max: 4000 }); SP.taps.push({ x: px, y: py, age: 0 }); z.sel = true; requestDraw(); await bw(tok, 650);
+    const tp = botTrashPos(z); if (tp) { await bGo(tok, tp[0] - SP.R * 2, tp[1] + SP.R, { speed: 260, near: SP.R * 1.2, max: 3000 }); SP.taps.push({ x: tp[0], y: tp[1], age: 0 }); await bw(tok, 220); }
+    z.sel = false; const t0 = Date.now(), cx = (r.x0 + r.x1) / 2, cy = (r.y1 + r.y2) / 2; botBurst(cx, cy, 16, z.role === 'S' ? 150 : 345);
+    while (Date.now() - t0 < 420) { z.fade = 1 - (Date.now() - t0) / 420; requestDraw(); await bw(tok, 16); }
+  } finally { z.sel = false; BOT.zones.delete(key); BOT.lastZoneKey = ''; requestDraw(); }
+}
+/* verrou : pendant qu'elle dessine / appuie, l'utilisateur ne peut que faire défiler, zoomer ou regarder */
+const _busy = f => async (...a) => { BOT.busy = (BOT.busy || 0) + 1; document.body.classList.add('bot-busy'); try { return await f(...a); } finally { if (--BOT.busy <= 0) { BOT.busy = 0; document.body.classList.remove('bot-busy'); } } };
+bTap = _busy(bTap); bUseTool = _busy(bUseTool); bSetTf = _busy(bSetTf); bBuild = _busy(bBuild); bErase = _busy(bErase);
+async function bWander(tok) {
+  const W = innerWidth, gx1 = (G ? G.plotW : W) - 24, gy0 = (G ? G.padT : 70) + SP.R * 2, gy1 = (G ? G.padT + G.mainH : innerHeight) - SP.R * 3;
+  let x, y; if (Math.random() < .3 && G) { const p = botScr(G.bars[G.len - 1].t, G.bars[G.len - 1].c); x = clamp(p[0] - 40 - Math.random() * 140, 24, gx1); y = clamp(p[1] + (Math.random() - .5) * 100, gy0, gy1); } else { x = 24 + Math.random() * (gx1 - 24); y = gy0 + Math.random() * Math.max(10, gy1 - gy0); }
+  await bGo(tok, x, y, { speed: 62, near: 10, max: 9000 });
+  await bUntil(tok, () => BOT.queue.length || BOT.eraseQ.length || BOT.celebrate || BOT.armed || BOT.redo || BOT.wipe, 700 + Math.random() * 2200);
+}
+async function bTour(tok) {
+  const W = innerWidth, H = innerHeight, left = Math.random() < .5, exitX = left ? -SP.S * 2 : W + SP.S * 2;
+  await bGo(tok, exitX, clamp(SP.y, 80, H - 80), { speed: 150, free: true, near: 8, max: 9000 });
+  await bUntil(tok, () => BOT.celebrate || BOT.queue.length || BOT.armed, 3000 + Math.random() * 3500);
+  const fromRight = left; SP.x = fromRight ? W + SP.S * 2 : -SP.S * 2; SP.y = 90 + Math.random() * (H - 180);
+  await bGo(tok, fromRight ? W * .75 : W * .25, SP.y, { speed: 150, free: true, near: 12, max: 6000 });
+  SP.free = false;
+}
+async function bCelebrate(tok) {
+  const sg = BOT.sigs.find(s => s.id === BOT.celebrate); BOT.celebrate = null;
+  if (!sg || sg.sym !== S.sym) return; const p = botScr(sg.t, sg.side === 'call' ? sg.l : sg.h); if (!p) return;
+  await bGo(tok, clamp(p[0] - SP.R * 3.4, 24, (G ? G.plotW : innerWidth) - 24), clamp(p[1] + (sg.side === 'call' ? -SP.R * 3 : SP.R * 3), 70, innerHeight - 60), { speed: 280, near: SP.R, max: 4000 });
+  SP.force = sg.side === 'call' ? 150 : 345; botBurst(SP.x, SP.y - SP.R, 28, SP.force); await bw(tok, 6500); SP.force = 0;
+}
+async function bWatch(tok) {
+  const z = BOT.zones.get(BOT.armed), r = z && botZoneRect(z); if (!r) { await bw(tok, 300); return; }
+  await bGo(tok, clamp((G.plotW) * .7, 24, G.plotW - 24), clamp((r.y1 + r.y2) / 2, G.padT + SP.R * 2, G.padT + G.mainH - SP.R * 3), { speed: 130, near: 14, max: 5000 });
+  await bUntil(tok, () => !BOT.armed || BOT.celebrate || BOT.redo || BOT.wipe, 3500);
+}
+async function bLoop(tok) {
+  let nextTour = Date.now() + 35000 + Math.random() * 25000;
+  for (;;) {
+    if (BOT.wipe) { BOT.wipe = false; BOT.cfg.zones = true; BOT.zones.forEach((z, k) => { if (!z.erasing) { z.redo = true; if (!BOT.eraseQ.includes(k)) BOT.eraseQ.push(k); } }); BOT.queue.length = 0; BOT.trend = null; BOT.hold = true; }
+    if (BOT.redo) { BOT.redo = false; BOT.hold = false; BOT.zones.forEach((z, k) => { if (!z.erasing) { z.redo = true; if (!BOT.eraseQ.includes(k)) BOT.eraseQ.push(k); } }); BOT.queue.length = 0; BOT.trend = null; BOT.lastZoneKey = ''; }
+    if (BOT.eraseQ.length) { await bErase(tok, BOT.eraseQ.shift()); continue; }
+    if (BOT.celebrate) { await bCelebrate(tok); continue; }
+    if (BOT.queue.length && !BOT.hold) { await bBuild(tok, BOT.queue.shift()); continue; }
+    if (BOT.armed && !BOT.hold) { if (S.tf !== 5) { if (BOT.tfBefore == null) BOT.tfBefore = S.tf; await bSetTf(tok, 5); } await bWatch(tok); continue; }
+    if (BOT.tfBefore != null && S.tf === 5 && !BOT.armed) { const b = BOT.tfBefore; BOT.tfBefore = null; await bSetTf(tok, b); continue; }
+    if (Date.now() > nextTour) { await bTour(tok); nextTour = Date.now() + 40000 + Math.random() * 30000; continue; }
+    await bWander(tok);
+  }
+}
+async function botMain(tok) {
+  try {
+    const W = innerWidth, H = innerHeight, fromLeft = Math.random() < .5;
+    SP.init = true; SP.free = true; SP.x = fromLeft ? -SP.S * 2 : W + SP.S * 2; SP.y = H * (.35 + Math.random() * .3); SP.tx = SP.x; SP.ty = SP.y; SP.feet.forEach(f => { f.init = false; f.t = -1; });
+    await bGo(tok, fromLeft ? W * .3 : W * .7, SP.y, { speed: 170, free: true, near: 14, max: 6000 }); SP.free = false;
+    BOT.lastZoneKey = ''; botStep();
+    await bLoop(tok);
+  } catch (e) { if (!(e instanceof Cancel)) console.error(e); }
+}
+function botSummon() {
+  if (BOT.present) return;
+  if (!S.sym) { toast('Attends l’arrivée des actifs'); return; }
+  BOT.present = true; BOT.cfg.on = true; BOT.hold = false; BOT.userTf = S.tf; BOT.tfBefore = null; BOT.eraseQ.length = 0; BOT.queue.length = 0;
+  if (BOT.sym !== S.sym) botReset(); else { BOT.zones.forEach(z => { z.gone = false; z.erasing = false; z.sel = false; z.fade = 1; }); BOT.lastZoneKey = ''; }
+  SP.leaving = false; const tok = ++BOT.tok; botChip(); botRender(); $('#botCall').setAttribute('aria-pressed', 'true'); botMain(tok);
+}
+function botDismiss() {
+  if (!BOT.present) return; BOT.tok++; BOT.busy = 0; document.body.classList.remove('bot-busy'); BOT.present = false; BOT.cfg.on = false; BOT.zones.forEach((z, k) => { if (z.gone) BOT.zones.delete(k); else { z.sel = false; z.erasing = false; z.anim = 1; z.fade = 1; } });
+  setTool('cursor'); if (BOT.tfBefore != null) { setTf(BOT.tfBefore); BOT.tfBefore = null; }
+  BOT.armed = null; SP.mode = 'move'; SP.force = 0; SP.leaving = true; SP.free = true; SP.speed = 190; SP.tx = SP.x < innerWidth / 2 ? -SP.S * 2 : innerWidth + SP.S * 2; SP.ty = SP.y;
+  botChip(); botRender(); $('#botCall').setAttribute('aria-pressed', 'false'); requestDraw();
+}
+
+/* ---- boucle d'animation, puce d'état, panneau ---- */
+let botRaf = 0, botLast = 0;
+function botFrame(ts) {
+  botRaf = requestAnimationFrame(botFrame);
+  const cv = $('#bot'); if (!cv) return;
+  if ((!BOT.present && !SP.leaving) || document.hidden) { if (cv.dataset.on !== '0') { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); cv.dataset.on = '0'; } return; }
+  if (ts - botLast < 28) return; const dt = Math.min(.08, (ts - botLast) / 1000 || .03); botLast = ts; cv.dataset.on = '1';
+  const W = innerWidth, H = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const C = colors(); botBrain(dt); botDrawFx(ctx, C); botDrawSpider(ctx, C); botDrawBubble(ctx, C, W);
+}
+function botChip() {
+  const el = $('#botChip'); if (!el) return;
+  if (!BOT.present) { el.hidden = true; return; } el.hidden = false;
+  const sg = botSymSigs().filter(s => botNow() - s.t < BOT_STRAT.sigTtl).slice(-1)[0];
+  let txt, cls = '';
+  if (sg) { txt = (sg.side === 'call' ? 'CALL' : 'PUT') + ' confirmé · ' + Math.max(0, Math.ceil(BOT_STRAT.sigTtl - (botNow() - sg.t))) + ' s'; cls = sg.side; }
+  else if (BOT.armed) { txt = 'Zone touchée · attente S5'; cls = 'armed'; }
+  else { const T = BOT.trend, z = [...BOT.zones.values()].filter(q => !q.gone).length; txt = !BOT.zones.size && !T ? 'Arachne scanne M1…' : (T ? (T.dir === 'up' ? '↗ haussière' : T.dir === 'down' ? '↘ baissière' : '↔ range') + ' · ' : '') + z + ' zone' + (z > 1 ? 's' : ''); }
+  BOT.chipTxt = txt; const k = cls + '|' + txt; if (k === BOT.chip) return; BOT.chip = k; el.className = 'botchip ' + cls; el.querySelector('span').textContent = txt;
+}
+function botRender() {
+  const q = id => $(id); if (!q('#bZones')) return;
+  q('#bCall').textContent = BOT.present ? 'Renvoyer Arachne' : 'Appeler Arachne'; q('#bRedo').disabled = q('#bWipe').disabled = false;
+  q('#bZones').checked = BOT.cfg.zones; q('#bAlerts').checked = BOT.cfg.alerts; q('#bFilt').checked = BOT.cfg.filt; q('#bMax').textContent = BOT.cfg.max;
+  const l = BOT.sigs.slice().reverse().slice(0, 12);
+  q('#bList').innerHTML = l.length ? l.map(s => `<li class="sg ${s.side}"><b>${s.side === 'call' ? 'CALL' : 'PUT'}</b><span>${esc(pretty(s.sym))}${s.demo ? ' · démo' : ''}</span><small>${esc((s.role === 'S' ? 'support' : 'résistance') + (s.kind ? ' ' + s.kind : '') + (s.tag ? ' · ' + s.tag : ''))} · ${hm(s.t, true)}</small></li>`).join('') : '<li class="sg none">Aucun signal pour l’instant. Elle se promène tant qu’il n’y a pas de confirmation.</li>';
+  const dg = S.sym ? digs(S.sym) : 5, zs = [...BOT.zones.values()].filter(z => !z.gone), T = BOT.trend;
+  q('#bWhy').innerHTML = (zs.length || (T && T.dir !== 'range') ? zs.map(z => `<li class="sg ${z.role === 'S' ? 'call' : 'put'}"><b>${z.role === 'S' ? 'SUP' : 'RÉS'}</b><span>${z.lo.toFixed(dg)} – ${z.hi.toFixed(dg)}</span><small>${esc(z.why || z.kind)}</small></li>`).join('') + (T ? `<li class="sg none">Tendance ${T.dir === 'up' ? 'haussière' : T.dir === 'down' ? 'baissière' : 'en range'} : ${esc(T.why)}.</li>` : '') : '<li class="sg none">Rien de tracé pour l’instant.</li>');
+}
+function botDemo() {
+  if (!G || !S.sym) { toast('Attends l’arrivée des bougies'); return; }
+  const b = G.bars[G.len - 1], side = Math.random() < .5 ? 'call' : 'put'; botFire({ side, z: { key: 'demo', role: side === 'call' ? 'S' : 'R', kind: 'démo' }, bar: { t: b.t, c: b.c, h: b.h, l: b.l }, tag: '' }, true);
+}
+function botInit() {
+  $('#botCall').addEventListener('click', () => { if (!BOT.present) botSummon(); else { botRender(); openSheet('#botSheet'); } });
+  $('#botChip').addEventListener('click', () => { botRender(); openSheet('#botSheet'); });
+  $('#bCall').addEventListener('click', () => { closeSheets(); if (BOT.present) botDismiss(); else botSummon(); });
+  $('#bRedo').addEventListener('click', () => { closeSheets(); if (!BOT.present) botSummon(); BOT.redo = true; });
+  $('#bWipe').addEventListener('click', () => { closeSheets(); if (!BOT.present) botSummon(); BOT.wipe = true; });
+  const bind = (id, key) => $(id).addEventListener('change', e => { BOT.cfg[key] = e.target.checked; if (key === 'zones') { BOT.zones.forEach(z => { z.anim = BOT.cfg.zones ? z.anim : 1; }); BOT.queue.length = 0; BOT.lastZoneKey = ''; } botChip(); requestDraw(); save(); });
+  bind('#bZones', 'zones'); bind('#bAlerts', 'alerts'); bind('#bFilt', 'filt');
+  $('#bMinus').addEventListener('click', () => { BOT.cfg.max = Math.max(2, BOT.cfg.max - 1); BOT.lastZoneKey = ''; botRender(); save(); });
+  $('#bPlus').addEventListener('click', () => { BOT.cfg.max = Math.min(6, BOT.cfg.max + 1); BOT.lastZoneKey = ''; botRender(); save(); });
+  $('#bDemo').addEventListener('click', () => { closeSheets(); if (!BOT.present) botSummon(); setTimeout(botDemo, BOT.present ? 1200 : 0); });
+  setInterval(botStep, 400); botRaf = requestAnimationFrame(botFrame); botRender();
+  window.__arachne = { BOT, SP, botFindZones, botS5Signal, botFire, botStep, botDemo, botSummon, botDismiss };
+}
+
+/* ================= Démarrage ================= */
+load(); applyTheme(); buildMenu(); bind(); tickClock();
+if ('IntersectionObserver' in window) io = new IntersectionObserver(es => { es.forEach(e => { const sy = e.target.dataset.s; if (e.isIntersecting) wlVisible.add(sy); else wlVisible.delete(sy); }); scheduleSubs(); }, { root: $('#wlist'), rootMargin: '60px 0px' });
+try { const u = new URLSearchParams(location.search).get('relay'); if (u && /^wss?:\/\//i.test(u)) { S.cfg.url = u; S.cfg.mode = 'relay'; } } catch (e) {}
+if (TG && TG.onEvent) TG.onEvent('themeChanged', applyTheme);
+connect(); botInit();
+let lastLen = 0;
+setInterval(() => {
+  tickClock(); tickWL();
+  const bb = store[S.sym] && store[S.sym][S.tf];
+  if (bb && bb.length !== lastLen) { if (lastLen && S.off > 0) { if (S.auto && S.off <= 2) S.off = 0; else if (!S.auto) S.off += bb.length - lastLen; } lastLen = bb.length; }
+  if (G && S.sym) requestDraw();
+}, 1000);
+})();
+</script>
+
+</body>
+</html>
