@@ -568,7 +568,10 @@ function ensure(s, tf) {
     if (f !== feed) return;
     if (!h.length && !(per[tf] && per[tf].length)) setTimeout(() => { if (per[tf] && per[tf].length < 2) delete per[tf]; }, 4000);
     const ex = per[tf], cut = ex.length ? ex[0].t : Infinity;
-    per[tf] = h.filter(b => b.t < cut).concat(ex);
+    /* fusion sans trou : la bougie en cours garde l'ouverture de l'historique (ou la clôture de la précédente), comme sur Pocket Option */
+    const head = h.filter(b => b.t < cut), hb = h.find(b => b.t === cut);
+    if (ex.length) { const e = ex[0], o = hb ? hb.o : (head.length ? head[head.length - 1].c : e.o); ex[0] = { t: e.t, o, h: Math.max(e.h, o, hb ? hb.h : -Infinity), l: Math.min(e.l, o, hb ? hb.l : Infinity), c: e.c }; }
+    per[tf] = head.concat(ex);
     if (s === S.sym && tf === S.tf) requestDraw();
   }).catch(() => {});
 }
