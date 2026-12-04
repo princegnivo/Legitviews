@@ -204,27 +204,48 @@ class PocketSource:
                 bars = self._norm_bars(await asyncio.wait_for(fn(*args), 10.0))
                 log.info("bougies %s %ss via %s : %d", symbol, period, name, len(bars))
                 if len(bars) >= 2:
-                    return bars[-rows:]
+                    return await self._with_forming(symbol, period, bars, rows)
             except Exception as e:  # noqa: BLE001
                 log.warning("bougies %s %ss via %s : %r", symbol, period, name, e)
         return await self._candles_live(symbol, period, rows)
 
-    async def _candles_live(self, symbol: str, period: int, rows: int) -> List[dict]:
+    async def _with_forming(self, symbol: str, period: int, bars: List[dict], rows: int) -> List[dict]:
+        """get_candles ne renvoie que les bougies closes : on ajoute la bougie de la minute en cours (comme Pocket Option)."""
+        cur_start = int(time.time() // period * period)
+        if bars and bars[-1]["t"] >= cur_start:
+            return bars[-rows:]
+        try:
+            tail = await self._candles_live(symbol, period, 4, hours=max(0.05, 4 * period / 3600.0), wait=4.0)
+        except Exception as e:  # noqa: BLE001
+            log.warning("bougie en cours %s %ss : %r", symbol, period, e)
+            tail = []
+        by_t = {b["t"]: b for b in bars}
+        for b in tail:
+            by_t[b["t"]] = b
+        out = [by_t[t] for t in sorted(by_t)]
+        log.info("bougies %s %ss : dernière t=%+ds, bougie en cours %s", symbol, period, out[-1]["t"] - cur_start, "ajoutée" if tail else "ABSENTE")
+        return out[-rows:]
+
+    async def _candles_live(self, symbol: str, period: int, rows: int, hours: Optional[float] = None, wait: float = 8.0) -> List[dict]:
         keys = ("time", "open", "high", "low", "close")
         merged: Dict[float, dict] = {}
         now = time.time()
-        hours = min(max(0.1, period * rows / 3600.0), 24 * 120)
+        if hours is None:
+            hours = min(max(0.1, period * rows / 3600.0), 24 * 120)
         gen = self.client.get_candles_live(symbol, period, hours=hours, max_rows=rows)
-        deadline = time.monotonic() + 8.0
+        deadline = time.monotonic() + wait
         try:
             it = gen.__aiter__()
             while time.monotonic() < deadline:
                 try:
-                    batch, _cur = await asyncio.wait_for(it.__anext__(), max(0.5, deadline - time.monotonic()))
+                    batch, cur = await asyncio.wait_for(it.__anext__(), max(0.5, deadline - time.monotonic()))
                 except (StopAsyncIteration, asyncio.TimeoutError):
                     break
-                for c in batch:
-                    merged[float(c["time"])] = {k: c[k] for k in keys}
+                for c in list(batch or []) + ([cur] if cur else []):
+                    try:
+                        merged[self._ts(c["time"])] = {k: c[k] for k in keys}
+                    except Exception:  # noqa: BLE001
+                        continue
                 if merged and max(merged) >= now - 2 * period - 1:
                     break
         finally:
@@ -280,7 +301,7 @@ class PocketSource:
                 log.warning("abonnement natif indisponible (%s) : repli sur la lecture régulière", e)
                 self._stream_ok = False
         while True:
-            bars = await self._candles(sym, 5, 3)
+            bars = await self._candles_live(sym, 5, 3)
             if bars:
                 yield bars[-1]["c"]
             await asyncio.sleep(1.0)
