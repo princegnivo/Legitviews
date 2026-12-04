@@ -540,9 +540,10 @@ class RelayFeed {
   }
   send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
   setSubs(a) { this.subs = a; if (this.ready) this.send({ type: 'subs', symbols: a }); }
-  history(s, tf, n) {
+  get old() { return 1; }
+  history(s, tf, n, before) {
     return new Promise(res => {
-      const go = () => { const rid = ++this.rid; this.pend[rid] = m => { if (m.dig) info[s] = { dig: m.dig }; res(m.bars || []); }; this.send({ type: 'history', rid, s, tf, n }); setTimeout(() => { if (this.pend[rid]) { delete this.pend[rid]; res([]); } }, 15000); };
+      const go = () => { const rid = ++this.rid; this.pend[rid] = m => { if (m.dig) info[s] = { dig: m.dig }; res(m.bars || []); }; this.send({ type: 'history', rid, s, tf, n, before: before || 0 }); setTimeout(() => { if (this.pend[rid]) { delete this.pend[rid]; res([]); } }, 15000); };
       if (this.ready) go(); else { const t = setInterval(() => { if (this.ready) { clearInterval(t); go(); } else if (!this.alive) { clearInterval(t); res([]); } }, 300); }
     });
   }
@@ -576,6 +577,19 @@ function ensure(s, tf) {
   }).catch(() => {});
 }
 
+const olderBusy = {}, noMore = {};
+function older(s, tf) {
+  const per = store[s], bars = per && per[tf], k = s + '|' + tf;
+  if (!bars || !bars.length || olderBusy[k] || noMore[k] || !feed || feed.old == null || S.cfg.mode !== 'relay') return;
+  olderBusy[k] = 1; const f = feed, t0 = bars[0].t;
+  f.history(s, tf, 600, t0).then(h => {
+    olderBusy[k] = 0; if (f !== feed || store[s] !== per) return;
+    const cur = per[tf], add = h.filter(b => b.t < cur[0].t);
+    if (!add.length) { noMore[k] = Date.now(); setTimeout(() => { delete noMore[k]; }, 60000); return; }
+    per[tf] = add.concat(cur); if (S.off > 0) S.off += add.length;
+    calcCache.clear(); if (s === S.sym && tf === S.tf) requestDraw();
+  }).catch(() => { olderBusy[k] = 0; });
+}
 function onTick({ s, p, t }) {
   p = +p; if (!(p > 0) || !s) return; if (t < 1e11) t *= 1000;
   lastT[s] = Date.now();
@@ -654,6 +668,7 @@ function draw() {
   const mainH = total - sh * subsI.length;
   const pad = active.some(i => i.type === 'ichi') ? 30 : 8, V = S.V, slots = V + pad, cw = plotW / slots;
   S.off = clamp(S.off, 0, Math.max(0, len - Math.floor(V / 2)));
+  if (len - 1 - Math.round(S.off) - V < 40) older(sym, S.tf);
   const end = len - 1 - Math.round(S.off), start = end - V + 1, iA = Math.max(0, start), iB = Math.min(end, len - 1), iMax = start + slots - 1;
   const D = S.ctype === 'ha' ? heikin(bars) : bars;
   const res = active.map(inst => ({ inst, r: getInd(inst, bars, closes) }));
@@ -682,7 +697,7 @@ function draw() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, padT, plotW, mainH); ctx.clip();
   const st = niceStep((hi - lo) / 6); ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
   for (let v = Math.ceil(lo / st) * st; v < hi; v += st) { const y = Math.round(Y(v)) + .5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke(); }
-  for (let i = iA; i <= iB; i++) if (i % Math.max(1, Math.ceil(96 / cw)) === 0) { const x = Math.round(X(i)) + .5; ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + mainH); ctx.stroke(); }
+  for (let i = Math.floor(start); i <= iMax; i++) if (i % Math.max(1, Math.ceil(96 / cw)) === 0) { const x = Math.round(X(i)) + .5; ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + mainH); ctx.stroke(); }
 
   const colOf = (inst, ci) => inst.cols[ci] || inst.cols[0];
   const trace = (arr, col, w, a) => { ctx.beginPath(); let on = false; for (let i = iA; i <= Math.min(iMax, arr.length - 1); i++) { const v = arr[i]; if (v == null) { on = false; continue; } const x = X(i), y = Y(v); if (!on) { ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y); } ctx.strokeStyle = col; ctx.globalAlpha = a || 1; ctx.lineWidth = w || 1.5; ctx.stroke(); ctx.globalAlpha = 1; };
@@ -763,7 +778,7 @@ function draw() {
 
   /* axe du temps */
   const every = Math.max(1, Math.ceil(84 / cw)); ctx.fillStyle = C.muted; ctx.textAlign = 'center'; let prevDay = '';
-  for (let i = iA; i <= iB; i++) if (i % every === 0) { const t = bars[i].t, day = dm(t); let txt = tf >= 86400 ? day : (day !== prevDay && prevDay ? day : hm(t, tf < 60)); prevDay = day; ctx.fillText(txt, X(i), H - padB / 2 + 1); }
+  for (let i = Math.floor(start); i <= iMax; i++) if (i % every === 0 && X(i) > 14 && X(i) < plotW - 14) { const t = G.fiToTime(i), day = dm(t); let txt = tf >= 86400 ? day : (day !== prevDay && prevDay ? day : hm(t, tf < 60)); prevDay = day; ctx.fillText(txt, X(i), H - padB / 2 + 1); }
 
   /* repère (crosshair) */
   let idx = null;
@@ -1360,6 +1375,7 @@ function botStep() {
   const per = store[sym] || {}, m1 = per[60], s5 = per[5], px = last[sym], nowS = botNow();
   BOT.sigs = BOT.sigs.filter(s => nowS - s.t < BOT_STRAT.histTtl);
   if (BOT.pause > Date.now()) { BOT.armed = null; botChip(); return; }
+  if (BOT.present && !BOT.ready) { botChip(); return; }
   if (!m1 || m1.length < 30 || !(px > 0)) { botChip(); return; }
   /* 1) zones M1 : recalcul à chaque nouvelle bougie M1 ou toutes les 6 s */
   const lk = m1[m1.length - 1].t + '|' + BOT.cfg.max;
@@ -1564,7 +1580,7 @@ function botLayer(ctx, C, sx, sy, plotW, padT, mainH, dig) {
     if (T && P) {
       const an = T.anim == null ? 1 : T.anim, col = T.dir === 'up' ? '#35c99a' : '#f2728c', q = pathAt(P, an);
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.setLineDash([7, 6]); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]);
-      [T.line.a, T.line.b].forEach(pt => { const s = botScr(pt.t, pt.p); ctx.fillStyle = '#ff4d7e'; ctx.beginPath(); ctx.arc(s[0], s[1], 3.6, 0, 6.3); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(s[0], s[1], 6.5, 0, 6.3); ctx.stroke(); });
+      if (an > .02) [T.line.a, T.line.b].forEach(pt => { const s = botScr(pt.t, pt.p); ctx.fillStyle = '#ff4d7e'; ctx.beginPath(); ctx.arc(s[0], s[1], 3.6, 0, 6.3); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(s[0], s[1], 6.5, 0, 6.3); ctx.stroke(); });
       if (an >= 1) { const lab = (T.dir === 'up' ? '↗ Haussière' : '↘ Baissière') + ' · ' + T.why, w = ctx.measureText(lab).width + 16, lx = clamp(q[0] - w - 10, 8, plotW - w - 8), ly = clamp(q[1] + (T.dir === 'up' ? 18 : -18), padT + 12, padT + mainH - 12); ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(lx, ly - 9, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(lab, lx + 8, ly + .5); }
     } else if (T && T.dir === 'range') { ctx.globalAlpha = .9; ctx.fillStyle = C.muted; ctx.fillText('↔ Range · ' + T.why, plotW - 190, padT + mainH - 10); }
   }
@@ -1675,7 +1691,7 @@ async function botMain(tok) {
   try {
     const W = innerWidth, H = innerHeight, fromLeft = Math.random() < .5;
     SP.init = true; SP.free = true; SP.x = fromLeft ? -SP.S * 2 : W + SP.S * 2; SP.y = H * (.35 + Math.random() * .3); SP.tx = SP.x; SP.ty = SP.y; SP.feet.forEach(f => { f.init = false; f.t = -1; });
-    await bGo(tok, fromLeft ? W * .3 : W * .7, SP.y, { speed: 170, free: true, near: 14, max: 6000 }); SP.free = false;
+    await bGo(tok, fromLeft ? W * .3 : W * .7, SP.y, { speed: 170, free: true, near: 14, max: 6000 }); SP.free = false; BOT.ready = true;
     BOT.lastZoneKey = ''; botStep();
     await bLoop(tok);
   } catch (e) { if (!(e instanceof Cancel)) console.error(e); }
@@ -1683,12 +1699,12 @@ async function botMain(tok) {
 function botSummon() {
   if (BOT.present) return;
   if (!S.sym) { toast('Attends l’arrivée des actifs'); return; }
-  BOT.present = true; BOT.cfg.on = true; BOT.hold = false; BOT.userTf = S.tf; BOT.tfBefore = null; BOT.eraseQ.length = 0; BOT.queue.length = 0;
+  BOT.present = true; BOT.ready = false; BOT.cfg.on = true; BOT.hold = false; BOT.userTf = S.tf; BOT.tfBefore = null; BOT.eraseQ.length = 0; BOT.queue.length = 0;
   if (BOT.sym !== S.sym) botReset(); else { BOT.zones.forEach(z => { z.gone = false; z.erasing = false; z.sel = false; z.fade = 1; }); BOT.lastZoneKey = ''; }
   SP.leaving = false; const tok = ++BOT.tok; botChip(); botRender(); $('#botCall').setAttribute('aria-pressed', 'true'); botMain(tok);
 }
 function botDismiss() {
-  if (!BOT.present) return; BOT.tok++; BOT.busy = 0; document.body.classList.remove('bot-busy'); BOT.present = false; BOT.cfg.on = false; BOT.zones.forEach((z, k) => { if (z.gone) BOT.zones.delete(k); else { z.sel = false; z.erasing = false; z.anim = 1; z.fade = 1; } });
+  if (!BOT.present) return; BOT.tok++; BOT.busy = 0; document.body.classList.remove('bot-busy'); BOT.present = false; BOT.ready = false; BOT.cfg.on = false; BOT.zones.forEach((z, k) => { if (z.gone) BOT.zones.delete(k); else { z.sel = false; z.erasing = false; z.anim = 1; z.fade = 1; } });
   setTool('cursor'); if (BOT.tfBefore != null) { setTf(BOT.tfBefore); BOT.tfBefore = null; }
   BOT.armed = null; SP.mode = 'move'; SP.force = 0; SP.leaving = true; SP.free = true; SP.speed = 190; SP.tx = SP.x < innerWidth / 2 ? -SP.S * 2 : innerWidth + SP.S * 2; SP.ty = SP.y;
   botChip(); botRender(); $('#botCall').setAttribute('aria-pressed', 'false'); requestDraw();
