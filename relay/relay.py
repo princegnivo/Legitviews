@@ -390,8 +390,8 @@ class Client:
             await self.ws.send_text(json.dumps(obj, separators=(",", ":")))
 
     async def writer(self) -> None:
-        while True:                                       # regroupe les prix : un message toutes les 250 ms au maximum
-            await asyncio.sleep(0.25)
+        while True:                                       # regroupe les prix : un message toutes les 100 ms au maximum (fluide)
+            await asyncio.sleep(0.1)
             if self.pending:
                 items = [[s, p, int(t * 1000)] for s, (p, t) in self.pending.items()]
                 self.pending = {}
