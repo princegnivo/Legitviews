@@ -258,11 +258,57 @@ class PocketSource:
         return [{"t": int(merged[t]["time"]), "o": float(merged[t]["open"]), "h": float(merged[t]["high"]),
                  "l": float(merged[t]["low"]), "c": float(merged[t]["close"])} for t in sorted(merged)][-rows:]
 
-    async def history(self, sym: str, tf: int, n: int) -> List[dict]:
+    async def _paged(self, symbol: str, period: int, rows: int, end_ts: Optional[float] = None) -> List[dict]:
+        """Remonte dans le temps par blocs (get_candles avec un décalage croissant) pour avoir un vrai historique."""
+        fn = getattr(self.client, "get_candles", None)
+        if fn is None:
+            return []
+        now = time.time()
+        end_ts = end_ts or now
+        got: Dict[int, dict] = {}
+        off = max(0, int(now - end_ts))
+        step = max(period * 100, 3600)
+        stalls = 0
+        for _ in range(14):
+            try:
+                part = self._norm_bars(await asyncio.wait_for(fn(symbol, period, off), 10.0))
+            except Exception as e:  # noqa: BLE001
+                log.warning("pagination %s %ss off=%s : %r", symbol, period, off, e)
+                break
+            before = len(got)
+            old = min(got) if got else None
+            for b in part:
+                if b["t"] < end_ts:
+                    got[b["t"]] = b
+            if len(got) >= rows:
+                break
+            if len(got) == before or (old is not None and min(got) >= old):
+                stalls += 1
+                if stalls >= 3:
+                    break
+                off += step * (2 ** stalls)
+            else:
+                stalls = 0
+                off = max(0, int(now - min(got))) + period
+        out = [got[t] for t in sorted(got)]
+        log.info("historique %s %ss avant %s : %d bougies", symbol, period, int(end_ts), len(out))
+        return out[-rows:]
+
+    async def history(self, sym: str, tf: int, n: int, before: int = 0) -> List[dict]:
         rows = min(n, MAX_ROWS.get(tf, n))
         bars: List[dict] = []
+        if before:
+            try:
+                return await self._paged(sym, tf, rows, float(before))
+            except Exception as e:  # noqa: BLE001
+                log.warning("anciennes bougies %s %ss : %s", sym, tf, e)
+                return []
         try:
             bars = await self._candles(sym, tf, rows)
+            if len(bars) < rows // 2:
+                more = await self._paged(sym, tf, rows, float(bars[0]["t"]) if bars else None)
+                by = {b["t"]: b for b in more + bars}
+                bars = [by[t] for t in sorted(by)][-rows:]
         except Exception as e:  # noqa: BLE001
             log.warning("bougies %s %ss : %s", sym, tf, e)
         if len(bars) < 2 and tf > 60 and tf % 60 == 0:           # repli : on reconstruit depuis les bougies d'1 minute
@@ -330,8 +376,12 @@ class SimSource:
         base = self.info[s][0]
         return p * (1 + (base - p) / base * 0.001 + 0.00004 * k * random.gauss(0, 1))
 
-    async def history(self, sym: str, tf: int, n: int) -> List[dict]:
+    async def history(self, sym: str, tf: int, n: int, before: int = 0) -> List[dict]:
         p, t, out = self.p[sym], int(time.time() // tf) * tf, []
+        if before:
+            t = int(before // tf) * tf - tf
+            if t < time.time() - 86400 * 20:
+                return []
         for i in range(n):
             c = p; q = self._step(sym, p, math.sqrt(tf)); p = q
             out.append({"t": t - i * tf, "o": q, "h": max(q, c) * 1.00002, "l": min(q, c) * 0.99998, "c": c})
@@ -523,13 +573,13 @@ class Hub:
         return len(out)
 
     # -- historique
-    async def history(self, sym: str, tf: int, n: int):
-        key = (sym, tf, n)
+    async def history(self, sym: str, tf: int, n: int, before: int = 0):
+        key = (sym, tf, n, before)
         hit = self.cache.get(key)
         if hit and time.time() - hit[0] < 3:
             return hit[1]
         async with self.sem:
-            bars = await self.src.history(sym, tf, n)
+            bars = await self.src.history(sym, tf, n, before)
         if bars:
             self.dig[sym] = max(_dig_from(bars[-1]["c"]), self.dig.get(sym, 0))
         res = (bars, self.dig.get(sym, 0))
@@ -620,7 +670,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         await client.send({"type": "history", "rid": m.get("rid"), "s": s, "tf": tf, "bars": []})
                         return
                     n = max(20, min(int(m.get("n") or 600), 600))
-                    bars, dig = await hub.history(s, tf, n)
+                    bars, dig = await hub.history(s, tf, n, int(m.get("before") or 0))
                     await client.send({"type": "history", "rid": m.get("rid"), "s": s, "tf": tf, "bars": bars, "dig": dig})
                 task = asyncio.create_task(job())
                 client.tasks.add(task)
