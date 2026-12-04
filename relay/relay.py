@@ -168,7 +168,48 @@ class PocketSource:
                         "active": bool(a.get("is_active", True))})
         return out
 
+    @staticmethod
+    def _ts(v) -> float:
+        if isinstance(v, (int, float)):
+            return float(v)
+        if hasattr(v, "timestamp"):
+            return float(v.timestamp())
+        t = str(v)
+        try:
+            return float(t)
+        except ValueError:
+            from datetime import datetime, timezone
+            d = datetime.fromisoformat(t.replace("Z", "+00:00"))
+            if d.tzinfo is None:
+                d = d.replace(tzinfo=timezone.utc)
+            return d.timestamp()
+
+    def _norm_bars(self, rows) -> List[dict]:
+        out: Dict[int, dict] = {}
+        for c in rows or []:
+            try:
+                t = int(self._ts(c.get("time", c.get("timestamp"))))
+                out[t] = {"t": t, "o": float(c["open"]), "h": float(c["high"]), "l": float(c["low"]), "c": float(c["close"])}
+            except Exception:  # noqa: BLE001
+                continue
+        return [out[t] for t in sorted(out)]
+
     async def _candles(self, symbol: str, period: int, rows: int) -> List[dict]:
+        """Bougies : appels directs et rapides d'abord (get_candles, history), flux « live » en dernier recours."""
+        for name, args in (("get_candles", (symbol, period, rows)), ("history", (symbol, period))):
+            fn = getattr(self.client, name, None)
+            if fn is None:
+                continue
+            try:
+                bars = self._norm_bars(await asyncio.wait_for(fn(*args), 10.0))
+                log.info("bougies %s %ss via %s : %d", symbol, period, name, len(bars))
+                if len(bars) >= 2:
+                    return bars[-rows:]
+            except Exception as e:  # noqa: BLE001
+                log.warning("bougies %s %ss via %s : %r", symbol, period, name, e)
+        return await self._candles_live(symbol, period, rows)
+
+    async def _candles_live(self, symbol: str, period: int, rows: int) -> List[dict]:
         keys = ("time", "open", "high", "low", "close")
         merged: Dict[float, dict] = {}
         now = time.time()
