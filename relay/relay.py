@@ -69,7 +69,7 @@ class Cfg:
         self.auth_max_age = int(e("AUTH_MAX_AGE") or 86400)
         self.max_subs = int(e("MAX_SUBS_PER_CLIENT") or 40)
         self.max_streams = int(e("MAX_STREAMS") or 60)
-        self.record_syms = {x.strip() for x in (e("RECORD_SYMS") or "").split(",") if x.strip()}   # paires enregistrées en permanence (ex. EURUSD_otc,AEDCNY_otc)
+        self.record = (e("RECORD_SYMS") or "").strip()      # paires enregistrées en permanence : all | real | otc | liste (EURUSD_otc,AEDCNY_otc)
         self.data_dir = Path(e("DATA_DIR") or "./data")
         self.port = int(e("PORT") or 8787)
 
@@ -557,8 +557,7 @@ class Hub:
         await self.src.start()
         await self.refresh_assets()
         self.want("alerts", self.alerts.symbols())
-        if self.cfg.record_syms:
-            self.want("rec", self.cfg.record_syms)
+        self._update_rec()
         self.bg.append(asyncio.create_task(self._assets_loop()))
         self.bg.append(asyncio.create_task(self._rec_loop()))
 
@@ -578,10 +577,32 @@ class Hub:
         lst.sort(key=lambda a: (a["cat"], a["s"]))
         changed = lst != self.assets
         self.assets, self.meta = lst, {a["s"]: a for a in lst}
+        self._update_rec()
         if changed:
             for c in list(self.clients):
                 try: await c.send({"type": "assets", "list": lst})
                 except Exception: pass  # noqa: BLE001
+
+    def _rec_syms(self) -> Set[str]:
+        v = self.cfg.record
+        if not v:
+            return set()
+        k = v.lower()
+        if k in ("all", "tout", "toutes", "real", "reel", "réel", "otc"):
+            act = [a for a in self.assets if a.get("active", True)]
+            if k in ("real", "reel", "réel"):
+                act = [a for a in act if not a["otc"]]
+            elif k == "otc":
+                act = [a for a in act if a["otc"]]
+            return {a["s"] for a in act}
+        return {x.strip() for x in v.split(",") if x.strip()}
+
+    def _update_rec(self) -> None:
+        syms = self._rec_syms()
+        if syms != self.owners.get("rec", set()):
+            self.want("rec", syms)
+            if syms:
+                log.info("enregistrement permanent : %d paires", len(syms))
 
     async def _rec_loop(self) -> None:
         while True:
@@ -604,12 +625,14 @@ class Hub:
             need = set(sorted(need)[: self.cfg.max_streams])
         for s in [s for s in self.streams if s not in need]:
             self.streams.pop(s).cancel()
-        for s in need:
-            if s not in self.streams:
-                self.streams[s] = asyncio.create_task(self._run(s))
+        new = sorted(s for s in need if s not in self.streams)
+        for i, s in enumerate(new):                            # démarrage échelonné : pas 150 abonnements d'un coup
+            self.streams[s] = asyncio.create_task(self._run(s, 0.0 if len(new) <= 3 else i * 0.25))
 
-    async def _run(self, sym: str) -> None:
+    async def _run(self, sym: str, wait: float = 0.0) -> None:
         delay = 1.0
+        if wait:
+            await asyncio.sleep(wait)
         while True:
             try:
                 async for p in self.src.stream(sym):
