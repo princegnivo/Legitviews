@@ -292,15 +292,15 @@ input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; } input[type="co
   <div class="scrim" data-close></div>
   <div class="card tall" role="dialog" aria-label="Arachne">
     <h2>Arachne<button class="xbtn" data-close aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
-    <p class="bsub">Tu fais tes analyses toi-même. Quand tu veux de l'aide, appelle-moi : j'applique ta stratégie <b>Liquidity Reversal</b>, je trace les supports et résistances à la main, j'attends les confirmations S5 en me promenant, et je ne parle qu'au moment d'une alerte. Je ne passe aucun ordre.</p>
+    <p class="bsub">Tu fais tes analyses toi-même. Quand tu veux de l'aide, appelle-moi : j'applique ta stratégie <b>LZ (zones de liquidité)</b>, je trace les rectangles à la main, j'attends les confirmations sur les bougies de 5 s en me promenant, et je ne parle qu'au moment d'une alerte. Je ne passe aucun ordre.</p>
     <button class="btnp" id="bCall">Appeler Arachne</button>
     <div class="acts"><button class="btns" id="bRedo">Corriger les zones</button><button class="btns" id="bWipe">Tout effacer</button></div>
     <label class="swrow"><span>Tracer zones et tendance</span><input type="checkbox" id="bZones"></label>
     <label class="swrow"><span>Alerte visuelle et sonore</span><input type="checkbox" id="bAlerts"></label>
-    <label class="swrow"><span>Ignorer les bougies S5 anormales</span><input type="checkbox" id="bFilt"></label>
+    <label class="swrow"><span>Marchés réels uniquement (jamais OTC)</span><input type="checkbox" id="bFilt"></label>
     <div class="swrow"><span>Zones maximum</span><span class="stp"><button id="bMinus" aria-label="Moins">−</button><b id="bMax">4</b><button id="bPlus" aria-label="Plus">+</button></span></div>
     <h3>Règles suivies</h3>
-    <ul class="rules"><li>M1 : rectangles de liquidité (départ du mouvement, figure, cassure, retest), jusqu'à 3 par côté.</li><li>S5 : jamais d'entrée au simple contact. Il faut une bougie qui englobe toute la précédente (corps et mèches) et clôture strictement au-delà de son extrême.</li><li>Rejet : seule la mèche dépasse, grande mèche de rejet, ou bougie démesurée.</li><li>Horizon : environ 1 minute.</li></ul>
+    <ul class="rules"><li>Zones (M1) : rectangle sur la mèche de la bougie clé, issue d’une cassure de structure (higher low / lower high) ou d’un avalement sur un sommet ou un creux. Haut = vente, bas = achat.</li><li>Zone armée seulement quand le prix s’en est éloigné d’au moins 1 ATR ; abandonnée si une bougie M1 clôture nettement au-delà.</li><li>Déclencheur : la bougie M1, même en formation, entre dans le rectangle sans le casser.</li><li>Confirmation (S5) : avalement (entrée immédiate), inside bar, étoile ou pin bar. Zone de vente : PUT ; zone d’achat : CALL.</li><li>Marchés réels uniquement. Expiration : 1 minute.</li></ul>
     <h3>Zones tracées et pourquoi</h3>
     <ul class="list" id="bWhy"></ul>
     <h3>Signaux</h3>
@@ -559,15 +559,16 @@ function onMsg(m) {
 }
 function setFeed(st, text) { if (st !== 'ok' && S.cfg.mode === 'relay') SRV.ok = false; $('#feedDot').className = 'dot ' + st; $('#feedTxt').textContent = text; }
 
-function ensure(s, tf) {
+function ensureAgain(s, tf, keep, tries) { const per = store[s]; if (!per) return; per[tf] = keep || []; ensure(s, tf, tries, true); }
+function ensure(s, tf, tries, force) {
   if (!s || !feed || (S.cfg.mode === 'relay' && !META[s])) return;
   const per = store[s] = store[s] || {};
-  if (per[tf]) return;
-  per[tf] = [];
+  if (per[tf] && !force) return;
+  if (!per[tf]) per[tf] = [];
   const f = feed;
   f.history(s, tf, 600).then(h => {
     if (f !== feed) return;
-    if (!h.length && !(per[tf] && per[tf].length)) setTimeout(() => { if (per[tf] && per[tf].length < 2) delete per[tf]; }, 4000);
+    if (!h.length && (tries || 0) < 3) { setTimeout(() => { if (f === feed && store[s] === per) { delete per[tf + 'x']; const keep = per[tf]; ensureAgain(s, tf, keep, (tries || 0) + 1); } }, 4000 * ((tries || 0) + 1)); return; }
     const ex = per[tf], cut = ex.length ? ex[0].t : Infinity;
     /* fusion sans trou : la bougie en cours garde l'ouverture de l'historique (ou la clôture de la précédente), comme sur Pocket Option */
     const head = h.filter(b => b.t < cut), hb = h.find(b => b.t === cut);
@@ -661,15 +662,15 @@ function draw() {
     G = null; ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.font = '13px "Noto Sans", system-ui, sans-serif';
     ctx.fillText(!sym ? 'En attente des premiers prix de ton serveur…' : 'Chargement des bougies…', W / 2, H / 2); setLegend('', ''); return;
   }
-  const dig = digs(sym), tf = S.tf, len = bars.length, padR = 66, padB = 22, padT = 64, plotW = W - padR;
+  const dig = digs(sym), tf = S.tf, len = bars.length, padR = 66, padB = 22, padT = 64, plotW = W, axX = W - padR;
   const closes = bars.map(b => b.c);
   const active = S.inds.filter(i => i.on), subsI = active.filter(i => IND[i.type].pane);
   const total = H - padT - padB; let sh = subsI.length ? clamp(total * 0.2, 64, 130) : 0; if (subsI.length * sh > total * 0.6) sh = total * 0.6 / subsI.length;
   const mainH = total - sh * subsI.length;
-  const pad = active.some(i => i.type === 'ichi') ? 30 : 8, V = S.V, slots = V + pad, cw = plotW / slots;
-  S.off = clamp(S.off, 0, Math.max(0, len - Math.floor(V / 2)));
+  const V = S.V, pad = Math.max(active.some(i => i.type === 'ichi') ? 30 : 8, Math.ceil((padR + 10) * V / Math.max(60, plotW - padR - 10))), slots = V + pad, cw = plotW / slots;
+  S.off = clamp(S.off, -Math.floor(V * .6), Math.max(0, len - Math.floor(V / 2)));
   if (len - 1 - Math.round(S.off) - V < 40) older(sym, S.tf);
-  const end = len - 1 - Math.round(S.off), start = end - V + 1, iA = Math.max(0, start), iB = Math.min(end, len - 1), iMax = start + slots - 1;
+  const end = len - 1 - Math.round(S.off), start = end - V + 1, iA = Math.max(0, start), iMax = start + slots - 1, iB = Math.min(iMax, len - 1);
   const D = S.ctype === 'ha' ? heikin(bars) : bars;
   const res = active.map(inst => ({ inst, r: getInd(inst, bars, closes) }));
   const X = i => (i - start + .5) * cw;
@@ -686,7 +687,7 @@ function draw() {
   const Y = p => padT + (hi - p) / (hi - lo) * mainH;
 
   /* géométrie partagée avec les interactions */
-  G = { W, H, plotW, padT, padB, mainH, cw, start, end, len, bars, tf, dig, iA, iB, hi, lo,
+  G = { W, H, plotW, axX, padT, padB, mainH, cw, start, end, len, bars, tf, dig, iA, iB, hi, lo,
     fiToX: fi => (fi - start + .5) * cw, xToFi: x => start + x / cw - .5, pToY: Y, yToP: y => hi - (y - padT) / mainH * (hi - lo),
     timeToFi(t) { const B = bars, L = B.length; if (t <= B[0].t) return (t - B[0].t) / tf; if (t >= B[L - 1].t) return L - 1 + (t - B[L - 1].t) / tf; let a = 0, b = L - 1; while (b - a > 1) { const m = (a + b) >> 1; if (B[m].t <= t) a = m; else b = m; } return a + (t - B[a].t) / ((B[a + 1].t - B[a].t) || tf); },
     fiToTime(fi) { const B = bars, L = B.length, i = Math.floor(fi); if (i < 0) return B[0].t + fi * tf; if (i >= L - 1) return B[L - 1].t + (fi - (L - 1)) * tf; return B[i].t + (fi - i) * (B[i + 1].t - B[i].t); },
@@ -735,7 +736,7 @@ function draw() {
   }
 
   { let mxI = iA, mnI = iA; for (let i = iA; i <= iB; i++) { if (D[i].h > D[mxI].h) mxI = i; if (D[i].l < D[mnI].l) mnI = i; }
-    const tag = (i, p, below) => { const x = clamp(X(i), 30, plotW - 30), y = Y(p) + (below ? 14 : -14), t = p.toFixed(dig), w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(120,134,160,.92)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, x, y + .5); ctx.textAlign = 'left'; };
+    const tag = (i, p, below) => { const x = clamp(X(i), 30, axX - 30), y = Y(p) + (below ? 14 : -14), t = p.toFixed(dig), w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(120,134,160,.92)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, x, y + .5); ctx.textAlign = 'left'; };
     if (iB > iA) { tag(mxI, D[mxI].h, false); tag(mnI, D[mnI].l, true); } }
   /* indicateurs de superposition */
   res.filter(o => !IND[o.inst.type].pane).forEach(({ inst, r }) => {
@@ -752,13 +753,13 @@ function draw() {
 
   /* étiquettes de prix */
   ctx.fillStyle = C.muted; ctx.textAlign = 'left';
-  for (let v = Math.ceil(lo / st) * st; v < hi; v += st) { const y = Y(v); if (y > padT + 8 && y < padT + mainH - 8) ctx.fillText(v.toFixed(dig), plotW + 7, y); }
+  for (let v = Math.ceil(lo / st) * st; v < hi; v += st) { const y = Y(v); if (y > padT + 8 && y < padT + mainH - 8) { const tx = v.toFixed(dig); ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = C.panel; ctx.globalAlpha = .85; ctx.strokeText(tx, axX + 7, y); ctx.restore(); ctx.fillText(tx, axX + 7, y); } }
   (S.draw[sym] || []).forEach(d => { if (d.type !== 'hline' && d.type !== 'alert') return; const y = clamp(Y(d.pts[0].p), padT + 8, padT + mainH - 8); ctx.fillStyle = d.col; ctx.fillRect(plotW + 1, y - 9, padR - 2, 18); ctx.fillStyle = '#071018'; ctx.fillText(d.pts[0].p.toFixed(dig), plotW + 5, y + 1); });
 
   { const lb = bars[len - 1], yc = clamp(Y(lb.c), padT + 14, padT + mainH - (S.timer ? 42 : 14));
     ctx.save(); ctx.strokeStyle = C.pline; ctx.globalAlpha = .85; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Math.round(yc) + .5); ctx.lineTo(plotW, Math.round(yc) + .5); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = C.pline; ctx.beginPath(); ctx.roundRect(plotW + 2, yc - 10, padR - 4, 20, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(lb.c.toFixed(dig), plotW + 7, yc + .5);
-    if (S.timer) { const rem = tf - (Date.now() / 1000 % tf), tl = TFS.find(x => x[0] === tf)[1]; ctx.fillStyle = C.pline; ctx.globalAlpha = .85; ctx.beginPath(); ctx.roundRect(plotW + 2, yc + 12, padR - 4, 28, 6); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = '600 9.5px "JetBrains Mono", monospace'; ctx.fillText(tl, plotW + 7, yc + 21); ctx.fillText(mmss(rem), plotW + 7, yc + 33); }
+    ctx.fillStyle = C.pline; ctx.beginPath(); ctx.roundRect(axX + 2, yc - 10, padR - 4, 20, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(lb.c.toFixed(dig), axX + 7, yc + .5);
+    if (S.timer) { const rem = tf - (Date.now() / 1000 % tf), tl = TFS.find(x => x[0] === tf)[1]; ctx.fillStyle = C.pline; ctx.globalAlpha = .85; ctx.beginPath(); ctx.roundRect(axX + 2, yc + 12, padR - 4, 28, 6); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = '600 9.5px "JetBrains Mono", monospace'; ctx.fillText(tl, axX + 7, yc + 21); ctx.fillText(mmss(rem), axX + 7, yc + 33); }
     ctx.restore(); }
 
   /* sous-graphiques */
@@ -772,7 +773,7 @@ function draw() {
     if (r.hist) { const w2 = Math.max(1, Math.floor(cw * .6)); for (let i = iA; i <= iB; i++) { const v = r.hist[i]; if (v == null) continue; ctx.fillStyle = (v >= 0 ? C.up : C.down) + 'aa'; const y0 = y2(0), y1 = y2(v); ctx.fillRect(Math.round(X(i) - w2 / 2), Math.min(y0, y1), w2, Math.max(1, Math.abs(y1 - y0))); } }
     (r.lines || []).forEach(l => { ctx.beginPath(); let on = false; for (let i = iA; i <= Math.min(iB, l.v.length - 1); i++) { const v = l.v[i]; if (v == null) { on = false; continue; } if (!on) { ctx.moveTo(X(i), y2(v)); on = true; } else ctx.lineTo(X(i), y2(v)); } ctx.strokeStyle = colOf(inst, l.ci); ctx.lineWidth = 1.4 * ((inst.w || 1.5) / 1.5); ctx.stroke(); });
     ctx.restore();
-    ctx.fillStyle = C.muted; ctx.textAlign = 'left'; (r.levels || []).forEach(v => { const y = y2(v); if (y > top + 6 && y < top + sh - 4) ctx.fillText(String(v), plotW + 7, y); });
+    ctx.fillStyle = C.muted; ctx.textAlign = 'left'; (r.levels || []).forEach(v => { const y = y2(v); if (y > top + 6 && y < top + sh - 4) ctx.fillText(String(v), axX + 7, y); });
     ctx.fillText(IND[inst.type].name, 8, top + 10);
   });
 
@@ -782,11 +783,11 @@ function draw() {
 
   /* repère (crosshair) */
   let idx = null;
-  if (S.cross && S.cross.x < plotW && S.cross.y < H - padB) {
+  if (S.cross && S.cross.x < axX && S.cross.y < H - padB) {
     idx = clamp(Math.round(G.xToFi(S.cross.x)), 0, len - 1); const b = D[idx], cx = Math.round(X(idx)) + .5, cy = Math.round(S.cross.y) + .5;
     if (idx >= iA && idx <= iB) {
       ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, H - padB); ctx.moveTo(0, cy); ctx.lineTo(plotW, cy); ctx.stroke(); ctx.setLineDash([]);
-      if (S.cross.y < padT + mainH) { ctx.fillStyle = C.raised; ctx.fillRect(plotW + 1, cy - 9, padR - 2, 18); ctx.fillStyle = C.fg; ctx.textAlign = 'left'; ctx.fillText(G.yToP(S.cross.y).toFixed(dig), plotW + 5, cy); }
+      if (S.cross.y < padT + mainH) { ctx.fillStyle = C.raised; ctx.fillRect(axX + 1, cy - 9, padR - 2, 18); ctx.fillStyle = C.fg; ctx.textAlign = 'left'; ctx.fillText(G.yToP(S.cross.y).toFixed(dig), plotW + 5, cy); }
       const tt = fullTime(b.t, tf), tw = ctx.measureText(tt).width + 12; ctx.fillStyle = C.raised; ctx.fillRect(clamp(cx - tw / 2, 0, plotW - tw), H - padB, tw, padB - 1); ctx.fillStyle = C.fg; ctx.textAlign = 'center'; ctx.fillText(tt, clamp(cx, tw / 2, plotW - tw / 2), H - padB / 2 + 1);
     } else idx = null;
   }
@@ -907,7 +908,7 @@ function placePending(pt) { const d = S.pending; if (!d) return; d.pts[d.k] = pt
 (function bindChart() {
   const cv = $('#cv'), ptrs = new Map(); let drag = null, pinch = null, tapped = null;
   const rel = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const zone = (x, y) => !G ? 'none' : x > G.plotW ? 'price' : y > G.H - G.padB ? 'time' : 'plot';
+  const zone = (x, y) => !G ? 'none' : x > G.axX ? 'price' : y > G.H - G.padB ? 'time' : 'plot';
   const dist2 = () => { const p = [...ptrs.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1; };
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId); const { x, y } = rel(e); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1256,9 +1257,8 @@ function bind() {
 }
 
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
-/* ================= Arachne : l'araignée-robot (stratégie Liquidity Reversal) =================
-   M1 : cartographie des zones de liquidité (rectangles projetés vers la droite).
-   S5 : confirmation par une bougie qui ENGLOBE ENTIÈREMENT la précédente (corps + mèches), clôture stricte au-delà.
+/* ================= Arachne : l'araignée-robot (stratégie LZ, zones de liquidité) =================
+   M1 : zones de liquidité (rectangles projetés vers la droite). S5 : confirmation (avalement, inside bar, étoile, pin bar).
    Le moteur lit toujours les bougies M1 et S5 de l'actif affiché, quelle que soit la période choisie à l'écran. */
 const BOT = {
   cfg: { on: false, zones: true, alerts: true, max: 4, filt: true },
@@ -1267,98 +1267,124 @@ const BOT = {
 };
 const BOT_STRAT = { zonesLookback: 200, pivotK: 3, atrN: 14, zoneMaxAtr: 1.5, zoneMinAtr: 0.35, sigTtl: 60, histTtl: 1200, minPayout: 80 };
 
-/* ---- fonctions pures (testables) ---- */
-function botPivots(B, k) {
-  const o = [];
-  for (let i = k; i < B.length - k; i++) {
-    let H = true, L = true;
-    for (let j = 1; j <= k; j++) {
-      if (B[i].h <= B[i - j].h || B[i].h < B[i + j].h) H = false;
-      if (B[i].l >= B[i - j].l || B[i].l > B[i + j].l) L = false;
-    }
-    if (H) o.push({ i, type: 'H' }); if (L) o.push({ i, type: 'L' });
+/* ---- stratégie LZ (zones de liquidité) : fonctions pures, portage fidèle de strategy_lz.py ---- */
+const LZ = { swingK: 2, atrN: 14, maxBreakWait: 30, mergeAtr: .35, departAtr: 1, overshootAtr: .5, touchAtr: .15, minZoneHAtr: .1, maxZoneAge: 150, minHtf: 30,
+  minCandles: 12, touchLookback: 6, maxEngulf: 3, insideMax: 3, dojiBody: .25, starBody: .5, pinWick: .6, pinBody: .3, pinMinRange: .5 };
+const LZ_FR = { engulfing: 'avalement', inside: 'inside bar', star: 'étoile (doji)', pin: 'pin bar (mèche de rejet)' };
+function lzMax(a, i, j) { let m = -Infinity; for (let k = i; k < j; k++) if (a[k] > m) m = a[k]; return m; }
+function lzMin(a, i, j) { let m = Infinity; for (let k = i; k < j; k++) if (a[k] < m) m = a[k]; return m; }
+function lzSwings(h, l, k) {
+  const H = [], L = [];
+  for (let i = k; i < h.length - k; i++) {
+    if (h[i] > lzMax(h, i - k, i) && h[i] >= lzMax(h, i + 1, i + k + 1)) H.push(i);
+    if (l[i] < lzMin(l, i - k, i) && l[i] <= lzMin(l, i + 1, i + k + 1)) L.push(i);
   }
-  return o;
+  return [H, L];
 }
+function lzExtend(low, high, levels, tol) {
+  const below = levels.filter(x => low - tol <= x && x < low), above = levels.filter(x => high < x && x <= high + tol);
+  return [Math.min(low, ...below), Math.max(high, ...above), new Set(below).size + new Set(above).size];
+}
+function lzCheck(sideHigh, sideLow, iKey, c, l, atrV) {
+  let armed = false;
+  for (let t = iKey + 1; t < c.length; t++) {
+    if (c[t] > sideHigh + LZ.overshootAtr * atrV) return false;
+    if (l[t] <= sideLow - LZ.departAtr * atrV) armed = true;
+  }
+  return armed;
+}
+/* zones de VENTE ; le miroir (prix négatifs) donne les zones d'ACHAT */
+function lzSellZones(o, h, l, c, atrV) {
+  const n = c.length, [sh, sl] = lzSwings(h, l, LZ.swingK), levels = sh.map(i => h[i]).concat(sl.map(i => l[i])), tol = LZ.mergeAtr * atrV, minH = LZ.minZoneHAtr * atrV, out = [];
+  const add = (bottom, top, idx, kind) => {
+    if (top - bottom < minH) bottom = top - minH;
+    const [b2, t2, merged] = lzExtend(bottom, top, levels, tol);
+    if (idx >= n - LZ.maxZoneAge && lzCheck(t2, b2, idx, c, l, atrV)) out.push({ low: b2, high: t2, idx, kind, merged });
+  };
+  for (const j of sl) {
+    const prev = sl.filter(p => p < j); if (!prev.length || l[j] <= l[prev[prev.length - 1]]) continue;
+    const peaks = sh.filter(p => p > prev[prev.length - 1] && p < j); if (!peaks.length) continue;
+    const peakHigh = Math.max(...peaks.map(p => h[p]));
+    for (let b = j + 1; b < Math.min(n, j + 1 + LZ.maxBreakWait); b++) {
+      if (h[b] > peakHigh) break;
+      if (c[b] < l[j]) { add(Math.max(o[b], c[b]), h[b], b, 'cassure'); break; }
+    }
+  }
+  for (let e = 6; e < n; e++) {
+    if (c[e - 1] > o[e - 1] && c[e] < o[e] && c[e] <= o[e - 1] && o[e] >= c[e - 1]) {
+      const key = h[e - 1] >= h[e] ? e - 1 : e;
+      if (h[key] >= lzMax(h, e - 6, e - 1)) add(Math.max(o[key], c[key]), h[key], key, 'pattern');
+    }
+  }
+  return out;
+}
+function lzMergeOverlaps(zs, tol) {
+  const out = [];
+  zs.sort((x, y) => x.side < y.side ? -1 : x.side > y.side ? 1 : x.low - y.low).forEach(z => {
+    const p = out[out.length - 1];
+    if (p && p.side === z.side && z.low <= p.high + tol) out[out.length - 1] = { side: z.side, kind: z.idx >= p.idx ? z.kind : p.kind, low: Math.min(p.low, z.low), high: Math.max(p.high, z.high), idx: Math.max(p.idx, z.idx), merged: p.merged + z.merged + 1 };
+    else out.push(z);
+  });
+  return out;
+}
+/* bougies M1 CLÔTURÉES -> zones armées et non abandonnées, + ATR */
+function lzFindZones(closed) {
+  if (!closed || closed.length < LZ.minHtf) return { zones: [], atr: 0 };
+  const B = closed.slice(-400), n = B.length, o = B.map(b => b.o), h = B.map(b => b.h), l = B.map(b => b.l), c = B.map(b => b.c);
+  let atrV = 0; { const m = Math.min(LZ.atrN, n); for (let i = n - m; i < n; i++) atrV += h[i] - l[i]; atrV /= m; }
+  if (!(atrV > 0) || !isFinite(atrV)) return { zones: [], atr: 0 };
+  const neg = a => a.map(v => -v);
+  let zs = lzSellZones(o, h, l, c, atrV).map(z => ({ side: 'sell', kind: z.kind, low: z.low, high: z.high, idx: z.idx, merged: z.merged }));
+  zs = zs.concat(lzSellZones(neg(o), neg(l), neg(h), neg(c), atrV).map(z => ({ side: 'buy', kind: z.kind, low: -z.high, high: -z.low, idx: z.idx, merged: z.merged })));
+  zs = lzMergeOverlaps(zs, LZ.mergeAtr * atrV);
+  return { zones: zs.map(z => ({ side: z.side, kind: z.kind, lo: z.low, hi: z.high, merged: z.merged, idx: z.idx, t: B[z.idx].t, ageBars: n - 1 - z.idx })), atr: atrV };
+}
+/* adaptateur pour l'araignée : zones au format de l'interface (role S = achat, R = vente) */
 function botFindZones(M, price, max) {
-  const B = M.slice(-BOT_STRAT.zonesLookback), n = B.length;
-  if (n < 25) return { zones: [], trend: null, atr: 0 };
-  const A = atr(B, BOT_STRAT.atrN); let a = A[n - 1];
-  if (!(a > 0)) { a = B.reduce((s, b) => s + (b.h - b.l), 0) / n; }
-  if (!(a > 0)) a = Math.abs(price) * 0.0002 || 1e-6;
-  const pv = botPivots(B, BOT_STRAT.pivotK), raw = [];
-  pv.forEach(p => {
-    const b = B[p.i], isL = p.type === 'L';
-    let lo, hi;
-    if (isL) { lo = b.l; hi = Math.min(Math.max(b.o, b.c), b.l + BOT_STRAT.zoneMaxAtr * a); hi = Math.max(hi, b.l + BOT_STRAT.zoneMinAtr * a); }
-    else { hi = b.h; lo = Math.max(Math.min(b.o, b.c), b.h - BOT_STRAT.zoneMaxAtr * a); lo = Math.min(lo, b.h - BOT_STRAT.zoneMinAtr * a); }
-    let mv = 0, jx = p.i; for (let j = p.i + 1; j <= Math.min(n - 1, p.i + 15); j++) { const v = isL ? B[j].h - b.l : b.h - B[j].l; if (v > mv) { mv = v; jx = j; } }
-    const body = Math.abs(b.c - b.o), rng = b.h - b.l, nx = B[p.i + 1];
-    let pattern = false;
-    if (isL) pattern = (Math.min(b.o, b.c) - b.l >= 2 * body && Math.min(b.o, b.c) - b.l >= .5 * rng) || (nx && b.c < b.o && nx.c > nx.o && nx.c >= b.o && nx.o <= b.c);
-    else pattern = (b.h - Math.max(b.o, b.c) >= 2 * body && b.h - Math.max(b.o, b.c) >= .5 * rng) || (nx && b.c > b.o && nx.c < nx.o && nx.c <= b.o && nx.o >= b.c);
-    let broken = -1, retest = false, touches = 0;
-    for (let j = p.i + 1; j < n; j++) {
-      const x = B[j];
-      if (x.l <= hi && x.h >= lo) touches++;
-      if (broken < 0) { if (isL ? x.c < lo - .15 * a : x.c > hi + .15 * a) broken = j; }
-      else if (x.l <= hi && x.h >= lo && (isL ? x.c < lo : x.c > hi)) retest = true;
-    }
-    const role = (isL ? broken < 0 : broken >= 0) ? 'S' : 'R';
-    raw.push({ ext: { t: B[jx].t, p: isL ? B[jx].h : B[jx].l }, key: 'z' + b.t + p.type, t: b.t, lo, hi, role, origin: p.type, i: p.i, mv: mv / a, pattern, broken: broken >= 0, retest, touches });
+  const r = lzFindZones(M), zones = r.zones.sort((x, y) => y.t - x.t).slice(0, max).map(z => {
+    const sell = z.side === 'sell';
+    return { key: 'z' + z.t + (sell ? 'R' : 'S'), t: z.t, lo: z.lo, hi: z.hi, role: sell ? 'R' : 'S', origin: sell ? 'H' : 'L', kind: z.kind, merged: z.merged, mv: 0, i: z.idx, touches: 0, side: z.side,
+      why: (z.kind === 'cassure' ? 'cassure de structure (mèche de la bougie de cassure)' : 'avalement sur ' + (sell ? 'un sommet' : 'un creux') + ' local') + (z.merged ? ' · niveaux regroupés' : '') + ' · ' + (sell ? 'zone de vente (PUT)' : 'zone d’achat (CALL)') };
   });
-  const dep = raw.slice().sort((x, y) => y.mv - x.mv).slice(0, 2).filter(z => z.mv >= 2.5).map(z => z.key);
-  raw.forEach(z => {
-    z.depart = dep.includes(z.key);
-    z.kind = z.depart ? 'départ' : z.broken ? (z.retest ? 'retest' : 'cassure') : z.pattern ? 'figure' : 'pivot';
-    z.why = ({ 'départ': "départ d'impulsion +" + z.mv.toFixed(1) + ' ATR', cassure: (z.origin === 'L' ? 'ancien support' : 'ancienne résistance') + ' cassé(e)', retest: 'niveau cassé puis retesté', figure: z.origin === 'L' ? 'avalement / mèche de rejet au creux' : 'avalement / mèche de rejet au sommet', pivot: z.origin === 'L' ? 'creux clé' : 'sommet clé' })[z.kind] + (z.touches > 1 ? ' · ' + z.touches + ' touches' : '');
-    z.score = (z.depart ? 3 : 0) + (z.broken ? 1.5 : 0) + (z.retest ? 1 : 0) + (z.pattern ? 1 : 0) + (1 - (n - 1 - z.i) / n) + Math.min(z.mv, 6) * .15 - Math.min(z.touches, 5) * .3;
-  });
-  const near = raw.filter(z => Math.abs((z.lo + z.hi) / 2 - price) < 14 * a).sort((x, y) => y.score - x.score), kept = [];
-  near.forEach(z => { if (!kept.some(k => k.role === z.role && k.lo <= z.hi && k.hi >= z.lo)) kept.push(z); });
-  const S_ = kept.filter(z => z.role === 'S'), R_ = kept.filter(z => z.role === 'R'), pick = [], half = Math.ceil(max / 2);
-  pick.push(...S_.slice(0, half), ...R_.slice(0, half));
-  kept.forEach(z => { if (pick.length < max && !pick.includes(z)) pick.push(z); });
-  const zones = pick.slice(0, max).sort((x, y) => y.score - x.score);
-  /* tendance : derniers sommets / creux + EMA */
-  const Hs = pv.filter(p => p.type === 'H').slice(-2), Ls = pv.filter(p => p.type === 'L').slice(-2);
-  let dir = 'range', line = null;
-  if (Hs.length === 2 && Ls.length === 2) {
-    const hu = B[Hs[1].i].h > B[Hs[0].i].h, lu = B[Ls[1].i].l > B[Ls[0].i].l;
-    if (hu && lu) dir = 'up'; else if (!hu && !lu) dir = 'down';
-  }
-  if (dir === 'range') { const e1 = ema(B.map(b => b.c), 20), e2 = ema(B.map(b => b.c), 50), x1 = e1[n - 1], x2 = e2[n - 1]; if (x1 != null && x2 != null && Math.abs(x1 - x2) > .6 * a) dir = x1 > x2 ? 'up' : 'down'; }
-  if (dir === 'up' && Ls.length === 2) line = { a: { t: B[Ls[0].i].t, p: B[Ls[0].i].l }, b: { t: B[Ls[1].i].t, p: B[Ls[1].i].l } };
-  else if (dir === 'down' && Hs.length === 2) line = { a: { t: B[Hs[0].i].t, p: B[Hs[0].i].h }, b: { t: B[Hs[1].i].t, p: B[Hs[1].i].h } };
-  return { zones, trend: { dir, line, key: dir + (line ? line.b.t : ''), why: dir === 'range' ? 'pas de structure claire' : line ? (dir === 'up' ? 'creux de plus en plus hauts' : 'sommets de plus en plus bas') : (dir === 'up' ? 'EMA20 au-dessus de EMA50' : 'EMA20 sous EMA50') }, atr: a };
+  return { zones, trend: null, atr: r.atr };
 }
-/* confirmation S5 : englobement complet et clôture stricte au-delà de l'extrême précédent */
-function botS5Signal(S5, zones, opt) {
-  const n = S5.length; if (n < 8 || !zones.length) return {};
-  const cur = S5[n - 1], prev = S5[n - 2], rs = S5.slice(-30).map(b => b.h - b.l).sort((x, y) => x - y), med = rs[rs.length >> 1] || 0;
-  let rej = null;
-  for (const z of zones) {
-    const hgt = z.hi - z.lo, tol = hgt * .25;
-    const long = z.role === 'S';
-    if (long) {
-      const mnL = Math.min(prev.l, cur.l); if (!(mnL <= z.hi + tol && mnL >= z.lo - hgt - tol)) continue;
-      if (!(prev.c < prev.o && cur.c > cur.o)) continue;
-      if (!(cur.h >= prev.h && cur.l <= prev.l)) continue;
-      if (!(cur.c > prev.h)) { rej = 'seule la mèche haute dépasse : rejeté'; continue; }
-      if (cur.h - cur.c > .5 * (cur.c - cur.o)) { rej = 'grande mèche haute de rejet : rejeté'; continue; }
-      if (opt && opt.filt && med > 0 && cur.h - cur.l > 3.5 * med) { rej = 'bougie S5 anormale : ignorée'; continue; }
-      return { sig: { side: 'call', z, bar: cur, tag: cur.l < prev.l ? 'balayage' : '' } };
-    } else {
-      const mxH = Math.max(prev.h, cur.h); if (!(mxH >= z.lo - tol && mxH <= z.hi + hgt + tol)) continue;
-      if (!(prev.c > prev.o && cur.c < cur.o)) continue;
-      if (!(cur.h >= prev.h && cur.l <= prev.l)) continue;
-      if (!(cur.c < prev.l)) { rej = 'seule la mèche basse dépasse : rejeté'; continue; }
-      if (cur.c - cur.l > .5 * (cur.o - cur.c)) { rej = 'grande mèche basse de rejet : rejeté'; continue; }
-      if (opt && opt.filt && med > 0 && cur.h - cur.l > 3.5 * med) { rej = 'bougie S5 anormale : ignorée'; continue; }
-      return { sig: { side: 'put', z, bar: cur, tag: cur.h > prev.h ? 'balayage' : '' } };
-    }
+/* patterns de retournement HAUSSIERS sur les bougies S5 (le dernier = en formation ou clôturé) ; miroir pour le baissier */
+function lzPattern(o, h, l, c, forming) {
+  const n = c.length, cur = n - 1, green = c[cur] > o[cur], rg = i => Math.max(h[i] - l[i], 1e-12), p = cur - 1;
+  if (c[p] < o[p] && green && h[cur] >= h[p] && l[cur] <= l[p]) {
+    const ratio = rg(cur) / rg(p); if (ratio > LZ.maxEngulf) return null;
+    return { name: 'engulfing', q: Math.max(0, 1 - (ratio - 1) / 2) };
   }
-  return rej ? { rej } : {};
+  for (let k = 1; k <= LZ.insideMax; k++) {
+    const m = cur - 1 - k; if (m < 0) break;
+    let ins = c[m] < o[m]; for (let i = m + 1; i < cur && ins; i++) if (!(h[i] <= h[m] && l[i] >= l[m])) ins = false;
+    if (ins && green && c[cur] > h[m]) return { name: 'inside', q: .5 };
+  }
+  const a = cur - 2, d = cur - 1;
+  if (a >= 0 && c[a] < o[a] && (o[a] - c[a]) >= LZ.starBody * rg(a) && Math.abs(c[d] - o[d]) <= LZ.dojiBody * rg(d) && green && c[cur] > (o[a] + c[a]) / 2) return { name: 'star', q: .5 };
+  const q = forming ? cur - 1 : cur;
+  if (q >= 1) {
+    const r = rg(q), lower = Math.min(o[q], c[q]) - l[q]; let usual = 0, cnt = 0; for (let i = Math.max(0, q - 10); i < q; i++) { usual += h[i] - l[i]; cnt++; } usual = cnt ? usual / cnt : r;
+    if (lower >= LZ.pinWick * r && Math.abs(c[q] - o[q]) <= LZ.pinBody * r && c[cur] > l[q] && r >= LZ.pinMinRange * usual) return { name: 'pin', q: .5 };
+  }
+  return null;
+}
+/* S5 : bougies 5 s (la dernière peut être en formation), m1 : bougies M1 (la dernière peut être en formation) */
+function botLzSignal(S5, s5Forming, m1, m1Forming, zones, atrV, price) {
+  if (!zones.length || S5.length < LZ.minCandles || !m1.length || !(atrV > 0)) return {};
+  const o = S5.map(b => b.o), h = S5.map(b => b.h), l = S5.map(b => b.l), c = S5.map(b => b.c), touch = LZ.touchAtr * atrV, over = LZ.overshootAtr * atrV, n = c.length;
+  const m = m1[m1.length - 1], r0 = Math.max(0, n - LZ.touchLookback), nClosed = m1.length - (m1Forming ? 1 : 0);
+  for (const z of zones.slice().sort((x, y) => y.t - x.t)) {
+    const sell = z.role === 'R'; let inM1, atZone;
+    if (sell) { inM1 = m.h >= z.lo - touch && m.c <= z.hi + over && price <= z.hi + over; atZone = inM1 && lzMax(h, r0, n) >= z.lo - touch; }
+    else { inM1 = m.l <= z.hi + touch && m.c >= z.lo - over && price >= z.lo - over; atZone = inM1 && lzMin(l, r0, n) <= z.hi + touch; }
+    if (!atZone) continue;
+    const f = sell ? lzPattern(o.map(v => -v), l.map(v => -v), h.map(v => -v), c.map(v => -v), s5Forming) : lzPattern(o, h, l, c, s5Forming);
+    if (!f) continue;
+    const cur = S5[n - 1];
+    return { sig: { side: sell ? 'put' : 'call', z, bar: cur, tag: LZ_FR[f.name], pat: f.name, q: f.q } };
+  }
+  return {};
 }
 
 /* ---- moteur (données) ---- */
@@ -1381,30 +1407,28 @@ function botStep() {
   const lk = m1[m1.length - 1].t + '|' + BOT.cfg.max;
   if (!BOT.hold && (lk !== BOT.lastZoneKey || Date.now() - BOT.lastZoneAt > 6000)) {
     BOT.lastZoneKey = lk; BOT.lastZoneAt = Date.now();
-    const r = botFindZones(m1, px, BOT.cfg.max), seen = new Set();
+    const m1c = m1.length && m1[m1.length - 1].t + 60 > nowS ? m1.slice(0, -1) : m1, r = botFindZones(m1c, px, BOT.cfg.max), seen = new Set();
     r.zones.forEach(z => {
       seen.add(z.key); const o = BOT.zones.get(z.key);
       if (o) { if (!o.redo && !o.erasing) { Object.assign(o, z); o.gone = false; } }
       else { const it = Object.assign({ anim: BOT.cfg.zones ? 0 : 1, born: Date.now(), gone: false, fade: 1 }, z); BOT.zones.set(z.key, it); if (BOT.cfg.zones) BOT.queue.push({ kind: 'zone', key: z.key }); }
     });
     BOT.zones.forEach((z, k) => { if (!seen.has(k) && !z.gone && !z.erasing && !z.redo) { z.gone = true; z.goneAt = Date.now(); if (!BOT.eraseQ.includes(k)) BOT.eraseQ.push(k); } });
-    if (!BOT.trend || BOT.trend.key !== r.trend.key) { const keep = BOT.trend && BOT.trend.line && r.trend.line && BOT.trend.dir === r.trend.dir; BOT.trend = Object.assign({ anim: BOT.cfg.zones && r.trend.line && !keep ? 0 : 1 }, r.trend); if (BOT.cfg.zones && r.trend.line && !keep) BOT.queue.push({ kind: 'trend' }); }
+    BOT.atr = r.atr;
+    if (r.trend && (!BOT.trend || BOT.trend.key !== r.trend.key)) { const keep = BOT.trend && BOT.trend.line && r.trend.line && BOT.trend.dir === r.trend.dir; BOT.trend = Object.assign({ anim: BOT.cfg.zones && r.trend.line && !keep ? 0 : 1 }, r.trend); if (BOT.cfg.zones && r.trend.line && !keep) BOT.queue.push({ kind: 'trend' }); }
   }
-  /* 2) le prix est-il dans une zone ? */
+  BOT.zones.forEach(z => { if (BOT.cfg.zones && z.anim < 1 && !z.gone && !z.erasing && !z.redo && BOT.building !== z.key && !BOT.queue.some(q => q.key === z.key) && Date.now() - (z.defer || 0) > 3000) BOT.queue.push({ kind: 'zone', key: z.key }); });
+  /* 2) la bougie M1 (même en formation) entre-t-elle dans une zone sans la casser ? */
   BOT.armed = null;
-  for (const z of BOT.zones.values()) { if (z.gone) continue; const t = (z.hi - z.lo) * .25; if (px >= z.lo - t && px <= z.hi + t) { BOT.armed = z.key; break; } }
-  /* 3) confirmation S5 sur la dernière bougie fermée */
-  if (s5 && s5.length > 10) {
-    let k = s5.length - 1; while (k > 0 && s5[k].t + 5 > nowS) k--;
-    const closed = s5.slice(0, k + 1), c = closed[closed.length - 1], id = sym + '|' + c.t;
-    if (c && id !== BOT.lastEval) {
-      BOT.lastEval = id;
-      if (nowS - c.t < 14) {
-        const zs = [...BOT.zones.values()].filter(z => !z.gone), r = botS5Signal(closed.slice(-40), zs, { filt: BOT.cfg.filt });
-        if (r.sig) botFire(r.sig);
-        else if (r.rej && BOT.armed) { BOT.reject = { msg: r.rej, at: Date.now() }; botSay('Hmm… ' + r.rej, 4500); SP.expr = 'hmm'; SP.exprUntil = Date.now() + 2600; }
-      }
-    }
+  const m1f = m1[m1.length - 1], tch = LZ.touchAtr * (BOT.atr || 0), ovs = LZ.overshootAtr * (BOT.atr || 0);
+  for (const z of BOT.zones.values()) { if (z.gone) continue; const ok = z.role === 'R' ? (m1f.h >= z.lo - tch && m1f.c <= z.hi + ovs && px <= z.hi + ovs) : (m1f.l <= z.hi + tch && m1f.c >= z.lo - ovs && px >= z.lo - ovs); if (ok) { BOT.armed = z.key; break; } }
+  /* 3) confirmation S5 (bougie courante comprise : entrée immédiate) ; marchés réels uniquement */
+  const otc = /_otc$/i.test(sym) || (META[sym] && META[sym].otc);
+  BOT.otcBlock = !!(BOT.cfg.filt && otc);
+  if (!BOT.otcBlock && s5 && s5.length >= LZ.minCandles && BOT.armed) {
+    const zs = [...BOT.zones.values()].filter(z => !z.gone), s5f = s5[s5.length - 1].t + 5 > nowS, m1fm = m1[m1.length - 1].t + 60 > nowS;
+    const r = botLzSignal(s5.slice(-40), s5f, m1.slice(-3), m1fm, zs, BOT.atr, px);
+    if (r.sig) botFire(r.sig);
   }
   botChip();
 }
@@ -1415,9 +1439,9 @@ function botFire(sg, demo) {
   const s = { id: nid(), sym, side: sg.side, t: b.t + 5, p: b.c, h: b.h, l: b.l, zkey: z.key, role: z.role, kind: z.kind || '', tag: sg.tag || '', demo: !!demo, low: !!low, pay: pay || 0 };
   BOT.sigs.push(s);
   const word = s.side === 'call' ? 'CALL' : 'PUT', zname = (z.role === 'S' ? 'support' : 'résistance') + (z.kind ? ' ' + z.kind : '');
-  const msg = (demo ? '[DÉMO] ' : '') + word + ' · ' + pretty(sym) + ' · englobante S5 confirmée sur ' + zname + (s.tag ? ' (' + s.tag + ')' : '') + (low ? ' · payout ' + pay + '% faible' : '');
+  const msg = (demo ? '[DÉMO] ' : '') + word + ' · ' + pretty(sym) + ' · ' + (s.tag || 'pattern') + ' S5 sur ' + zname + (s.tag ? ' (' + s.tag + ')' : '') + (low ? ' · payout ' + pay + '% faible' : '');
   if (BOT.cfg.alerts) { toast(msg, 'alert'); beep(); }
-  botCelebrate(s); botSay(word + ' confirmé ✓ — englobante S5 sur ' + zname, 7000, true); botRender(); requestDraw();
+  botCelebrate(s); botSay(word + ' confirmé ✓ — ' + (s.tag || 'pattern') + ' sur ' + zname, 7000, true); botRender(); requestDraw();
 }
 
 /* ================= L'araignée ================= */
@@ -1446,7 +1470,7 @@ const hueLerp = (a, b, k) => { const d = ((b - a + 540) % 360) - 180; return a +
 const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 function botScr(t, p) { return G ? [G.fiToX(G.timeToFi(t)), G.pToY(p)] : null; }
 function botZoneRect(z) {
-  if (!G) return null; const x0 = clamp(G.fiToX(G.timeToFi(z.t)), 6, G.plotW - 30), x1 = G.plotW - 6;
+  if (!G) return null; const rx = G.fiToX(G.timeToFi(z.t)); if (rx > G.plotW - 12) return null; const x0 = Math.max(rx, 0), x1 = G.plotW - 6;
   let y1 = G.pToY(z.hi), y2 = G.pToY(z.lo); if (y2 - y1 < 4) { const m = (y1 + y2) / 2; y1 = m - 2; y2 = m + 2; }
   return { x0, x1, y1, y2 };
 }
@@ -1534,7 +1558,7 @@ function botDrawFx(ctx, C) {
   const t = Date.now() / 1000;
   /* un menu / une fenêtre est ouvert : les repères du graphique ne doivent pas se dessiner par-dessus */
   if (!$('#menu').hidden || document.querySelector('.sheet:not([hidden])')) { SP.parts.forEach(p => { const a = 1 - p.age / p.life; ctx.fillStyle = hsl(p.hue, 90, 66, a); ctx.beginPath(); ctx.arc(p.x, p.y, p.sz / 2, 0, 6.3); ctx.fill(); }); return; }
-  if (BOT.present && BOT.armed && BOT.zones.get(BOT.armed) && G) { const r = botZoneRect(BOT.zones.get(BOT.armed)); if (r) { const k = (Math.sin(t * 4) + 1) / 2, col = BOT.zones.get(BOT.armed).role === 'S' ? C.up : C.down; ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = .35 + .5 * k; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12 * k; ctx.beginPath(); ctx.roundRect(r.x0, r.y1, r.x1 - r.x0, r.y2 - r.y1, 6); ctx.stroke(); ctx.restore(); } }
+  if (BOT.present && BOT.armed && BOT.zones.get(BOT.armed) && G) { const az = BOT.zones.get(BOT.armed), r = az.anim != null && az.anim < 1 ? null : botZoneRect(az); if (r) { const k = (Math.sin(t * 4) + 1) / 2, col = az.role === 'S' ? C.up : C.down; ctx.save(); ctx.beginPath(); ctx.rect(0, G.padT, G.plotW, G.mainH); ctx.clip(); ctx.strokeStyle = col; ctx.globalAlpha = .35 + .5 * k; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12 * k; ctx.beginPath(); ctx.roundRect(r.x0, r.y1, r.x1 - r.x0, r.y2 - r.y1, 6); ctx.stroke(); ctx.restore(); } }
   botSymSigs().forEach(s => {
     const age = botNow() - s.t; if (age > BOT_STRAT.sigTtl || !G) return; const p = botScr(s.t, s.side === 'call' ? s.l : s.h); if (!p) return;
     const col = s.side === 'call' ? C.up : C.down, yy = p[1] + (s.side === 'call' ? 16 : -16), rr = 15 + ((t * 18) % 18);
@@ -1561,7 +1585,7 @@ function botDrawBubble(ctx, C, W) {
 /* ---- couche tracée sur le graphique (zones, tendance, signaux), appelée par draw() : reste visible quand elle est partie ---- */
 function botLayer(ctx, C, sx, sy, plotW, padT, mainH, dig) {
   if (!S.sym || BOT.sym !== S.sym || (!BOT.zones.size && !BOT.trend && !BOT.sigs.length)) return;
-  ctx.save(); ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.save(); ctx.beginPath(); ctx.rect(0, padT, plotW, mainH); ctx.clip(); ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   if (BOT.cfg.zones) {
     BOT.zones.forEach((z, k) => {
       const r = botZoneRect(z); if (!r) return; const an = z.anim == null ? 1 : z.anim, col = z.role === 'S' ? C.up : C.down, al = (z.gone ? .4 : 1) * (z.fade != null ? z.fade : 1);
@@ -1625,13 +1649,14 @@ async function bBuild(tok, it) {
   const o = it.kind === 'zone' ? BOT.zones.get(it.key) : BOT.trend;
   if (!o || o.gone || o.erasing || !BOT.cfg.zones) { if (o) o.anim = 1; return; }
   { const tool = it.kind === 'zone' ? 'rect' : 'trend'; if (S.tool !== tool) await bUseTool(tok, tool); }
-  let P = botPath(it); if (!P) { o.anim = 1; setTool('cursor'); return; }
+  let P = botPath(it); if (!P) { o.defer = Date.now(); setTool('cursor'); return; }
+  BOT.building = it.key;
   await bGo(tok, P[0][0], P[0][1], { speed: 240, near: SP.R * 1.4, max: 4000 });
   SP.taps.push({ x: P[0][0], y: P[0][1], age: 0 }); await bw(tok, 170);
   SP.mode = 'follow'; SP.force = it.kind === 'zone' ? (o.role === 'S' ? 150 : 345) : 45; const dur = it.kind === 'zone' ? 1900 : 1500, t0 = Date.now();
   try {
     for (;;) { const f = clamp((Date.now() - t0) / dur, 0, 1); P = botPath(it) || P; const q = pathAt(P, ease(f)); SP.tx = q[0]; SP.ty = q[1]; o.anim = ease(f); requestDraw(); if (f >= 1) break; await bw(tok, 16); }
-  } finally { SP.mode = 'move'; SP.force = 0; o.anim = 1; const nx = BOT.queue[0]; if (!(nx && nx.kind === it.kind)) setTool('cursor'); requestDraw(); }
+  } finally { BOT.building = null; SP.mode = 'move'; SP.force = 0; if (botAlive(tok)) o.anim = 1; else if (it.kind === 'zone') BOT.zones.delete(it.key); else BOT.trend = null; const nx = BOT.queue[0]; if (!(nx && nx.kind === it.kind)) setTool('cursor'); requestDraw(); }
   const e = P[P.length - 1]; SP.taps.push({ x: e[0], y: e[1], age: 0 }); await bw(tok, 300);
 }
 async function bErase(tok, key) {
@@ -1700,11 +1725,11 @@ function botSummon() {
   if (BOT.present) return;
   if (!S.sym) { toast('Attends l’arrivée des actifs'); return; }
   BOT.present = true; BOT.ready = false; BOT.cfg.on = true; BOT.hold = false; BOT.userTf = S.tf; BOT.tfBefore = null; BOT.eraseQ.length = 0; BOT.queue.length = 0;
-  if (BOT.sym !== S.sym) botReset(); else { BOT.zones.forEach(z => { z.gone = false; z.erasing = false; z.sel = false; z.fade = 1; }); BOT.lastZoneKey = ''; }
+  if (BOT.sym !== S.sym) botReset(); else { BOT.zones.forEach((z, k) => { if (z.anim != null && z.anim < 1) BOT.zones.delete(k); else { z.gone = false; z.erasing = false; z.sel = false; z.fade = 1; } }); BOT.lastZoneKey = ''; }
   SP.leaving = false; const tok = ++BOT.tok; botChip(); botRender(); $('#botCall').setAttribute('aria-pressed', 'true'); botMain(tok);
 }
 function botDismiss() {
-  if (!BOT.present) return; BOT.tok++; BOT.busy = 0; document.body.classList.remove('bot-busy'); BOT.present = false; BOT.ready = false; BOT.cfg.on = false; BOT.zones.forEach((z, k) => { if (z.gone) BOT.zones.delete(k); else { z.sel = false; z.erasing = false; z.anim = 1; z.fade = 1; } });
+  if (!BOT.present) return; BOT.tok++; BOT.busy = 0; document.body.classList.remove('bot-busy'); BOT.present = false; BOT.ready = false; BOT.cfg.on = false; BOT.zones.forEach((z, k) => { if (z.gone) BOT.zones.delete(k); else if (z.anim != null && z.anim < 1) BOT.zones.delete(k); else { z.sel = false; z.erasing = false; z.fade = 1; } }); if (BOT.trend && BOT.trend.anim < 1) BOT.trend = null; BOT.building = null;
   setTool('cursor'); if (BOT.tfBefore != null) { setTf(BOT.tfBefore); BOT.tfBefore = null; }
   BOT.armed = null; SP.mode = 'move'; SP.force = 0; SP.leaving = true; SP.free = true; SP.speed = 190; SP.tx = SP.x < innerWidth / 2 ? -SP.S * 2 : innerWidth + SP.S * 2; SP.ty = SP.y;
   botChip(); botRender(); $('#botCall').setAttribute('aria-pressed', 'false'); requestDraw();
@@ -1728,6 +1753,7 @@ function botChip() {
   const sg = botSymSigs().filter(s => botNow() - s.t < BOT_STRAT.sigTtl).slice(-1)[0];
   let txt, cls = '';
   if (sg) { txt = (sg.side === 'call' ? 'CALL' : 'PUT') + ' confirmé · ' + Math.max(0, Math.ceil(BOT_STRAT.sigTtl - (botNow() - sg.t))) + ' s'; cls = sg.side; }
+  else if (BOT.otcBlock) { txt = 'LZ : marchés réels uniquement'; cls = ''; }
   else if (BOT.armed) { txt = 'Zone touchée · attente S5'; cls = 'armed'; }
   else { const T = BOT.trend, z = [...BOT.zones.values()].filter(q => !q.gone).length; txt = !BOT.zones.size && !T ? 'Arachne scanne M1…' : (T ? (T.dir === 'up' ? '↗ haussière' : T.dir === 'down' ? '↘ baissière' : '↔ range') + ' · ' : '') + z + ' zone' + (z > 1 ? 's' : ''); }
   BOT.chipTxt = txt; const k = cls + '|' + txt; if (k === BOT.chip) return; BOT.chip = k; el.className = 'botchip ' + cls; el.querySelector('span').textContent = txt;
@@ -1757,7 +1783,7 @@ function botInit() {
   $('#bPlus').addEventListener('click', () => { BOT.cfg.max = Math.min(6, BOT.cfg.max + 1); BOT.lastZoneKey = ''; botRender(); save(); });
   $('#bDemo').addEventListener('click', () => { closeSheets(); if (!BOT.present) botSummon(); setTimeout(botDemo, BOT.present ? 1200 : 0); });
   setInterval(botStep, 400); botRaf = requestAnimationFrame(botFrame); botRender();
-  window.__arachne = { BOT, SP, botFindZones, botS5Signal, botFire, botStep, botDemo, botSummon, botDismiss };
+  window.__arachne = { BOT, SP, botFindZones, botLzSignal, lzPattern, botFire, botStep, botDemo, botSummon, botDismiss };
 }
 
 /* ================= Démarrage ================= */
