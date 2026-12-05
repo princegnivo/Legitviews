@@ -225,6 +225,22 @@ class PocketSource:
         if len(best) < 2:
             return tail if len(tail) >= 2 else await self._candles_live(symbol, period, rows)
         by_t = {b["t"]: b for b in best}
+        # calage : le flux direct est la référence (il correspond au prix affiché par Pocket Option). Si l'historique
+        # est décalé par rapport aux bougies récentes du flux, on le recale sur elles.
+        diffs = sorted(b["c"] - by_t[b["t"]]["c"] for b in tail if b["t"] < cur_start and b["t"] in by_t)
+        if diffs:
+            delta = diffs[len(diffs) // 2]
+            rngs = sorted(b["h"] - b["l"] for b in best[-60:])
+            typ = rngs[len(rngs) // 2] if rngs else 0.0
+            if abs(delta) > max(0.5 * typ, 1e-9):
+                log.warning("calage historique %s %ss : décalage %+.5f appliqué (%d bougies de repère)", symbol, period, delta, len(diffs))
+                for b in best:
+                    b["o"] += delta; b["h"] += delta; b["l"] += delta; b["c"] += delta
+                by_t = {b["t"]: b for b in best}
+            else:
+                log.info("calage historique %s %ss : écart %+.5f négligeable", symbol, period, delta)
+        else:
+            log.info("calage historique %s %ss : aucune bougie de repère", symbol, period)
         for b in tail:
             by_t[b["t"]] = b
         out = [by_t[t] for t in sorted(by_t)]
