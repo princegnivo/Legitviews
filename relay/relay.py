@@ -269,9 +269,12 @@ class PocketSource:
         off = max(0, int(now - end_ts))
         step = max(period * 100, 3600)
         stalls = 0
+        t_end = time.monotonic() + 20.0
         for _ in range(14):
+            if time.monotonic() > t_end:
+                break
             try:
-                part = self._norm_bars(await asyncio.wait_for(fn(symbol, period, off), 10.0))
+                part = self._norm_bars(await asyncio.wait_for(fn(symbol, period, off), 8.0))
             except Exception as e:  # noqa: BLE001
                 log.warning("pagination %s %ss off=%s : %r", symbol, period, off, e)
                 break
@@ -305,10 +308,7 @@ class PocketSource:
                 return []
         try:
             bars = await self._candles(sym, tf, rows)
-            if len(bars) < rows // 2:
-                more = await self._paged(sym, tf, rows, float(bars[0]["t"]) if bars else None)
-                by = {b["t"]: b for b in more + bars}
-                bars = [by[t] for t in sorted(by)][-rows:]
+
         except Exception as e:  # noqa: BLE001
             log.warning("bougies %s %ss : %s", sym, tf, e)
         if len(bars) < 2 and tf > 60 and tf % 60 == 0:           # repli : on reconstruit depuis les bougies d'1 minute
