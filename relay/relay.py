@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import inspect
 import json
+import re
 import logging
 import math
 import os
@@ -68,6 +69,7 @@ class Cfg:
         self.auth_max_age = int(e("AUTH_MAX_AGE") or 86400)
         self.max_subs = int(e("MAX_SUBS_PER_CLIENT") or 40)
         self.max_streams = int(e("MAX_STREAMS") or 60)
+        self.record_syms = {x.strip() for x in (e("RECORD_SYMS") or "").split(",") if x.strip()}   # paires enregistrées en permanence (ex. EURUSD_otc,AEDCNY_otc)
         self.data_dir = Path(e("DATA_DIR") or "./data")
         self.port = int(e("PORT") or 8787)
 
@@ -414,6 +416,97 @@ class AlertBook:
         return {a["s"] for lst in self.d.values() for a in lst}
 
 
+# ------------------------------------------------------------------ Enregistreur de bougies
+
+class Recorder:
+    """Construit des bougies exactes à partir du flux direct (la référence, = prix de Pocket Option) et les garde sur le disque.
+    M1 persistant (≈ 3 jours) ; S5 en mémoire (≈ 5 h). Les autres périodes sont recomposées à partir de ces deux-là."""
+    M1_MAX, S5_MAX = 4500, 3600
+
+    def __init__(self, folder: Path) -> None:
+        self.dir = folder
+        self.m1: Dict[str, List[list]] = {}
+        self.s5: Dict[str, List[list]] = {}
+        self.loaded: Set[str] = set()
+        self.dirty: Set[str] = set()
+
+    def _file(self, sym: str) -> Path:
+        return self.dir / (re.sub(r"[^A-Za-z0-9_]", "_", sym) + ".json")
+
+    def _load(self, sym: str) -> None:
+        self.loaded.add(sym)
+        try:
+            self.m1[sym] = [list(map(float, r)) for r in json.loads(self._file(sym).read_text("utf-8"))]
+        except Exception:  # noqa: BLE001
+            self.m1[sym] = []
+        self.s5.setdefault(sym, [])
+
+    @staticmethod
+    def _upd(lst: List[list], t: int, p: float, cap: int, first_of_run: bool) -> None:
+        if lst and lst[-1][0] == t:
+            b = lst[-1]
+            if p > b[2]: b[2] = p
+            if p < b[3]: b[3] = p
+            b[4] = p
+        else:
+            lst.append([t, p, p, p, p, 1.0 if first_of_run else 0.0])
+            if len(lst) > cap:
+                del lst[: len(lst) - cap]
+
+    def tick(self, sym: str, p: float, now: float) -> None:
+        fresh = sym not in self.loaded
+        if fresh:
+            self._load(sym)
+        m1, s5 = self.m1[sym], self.s5[sym]
+        # la première bougie d'une session est partielle (on n'a pas vu son ouverture) : marquée à ignorer
+        self._upd(m1, int(now // 60 * 60), p, self.M1_MAX, fresh or not m1 or now - m1[-1][0] > 150)
+        self._upd(s5, int(now // 5 * 5), p, self.S5_MAX, not s5)
+        self.dirty.add(sym)
+
+    def save(self) -> None:
+        if not self.dirty:
+            return
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            for sym in list(self.dirty):
+                tmp = self._file(sym).with_suffix(".tmp")
+                tmp.write_text(json.dumps(self.m1.get(sym, [])), "utf-8")
+                tmp.replace(self._file(sym))
+            self.dirty.clear()
+        except Exception as e:  # noqa: BLE001
+            log.warning("sauvegarde des bougies enregistrées impossible : %s", e)
+
+    def bars(self, sym: str, tf: int) -> List[dict]:
+        """Bougies enregistrées (dernier bloc continu, sans bougie partielle), recomposées à la période tf."""
+        if sym not in self.loaded:
+            self._load(sym)
+        base, src = (60, self.m1.get(sym, [])) if tf >= 60 else (5, self.s5.get(sym, []))
+        if tf % base:
+            return []
+        rows = [r for r in src if not r[5]]
+        if not rows:
+            return []
+        start = 0
+        for i in range(len(rows) - 1, 0, -1):                 # on ne garde que la dernière série sans trou
+            if rows[i][0] - rows[i - 1][0] > base * 1.5:
+                start = i
+                break
+        rows = rows[start:]
+        out: List[dict] = []
+        for r in rows:
+            g = int(r[0] // tf * tf)
+            if out and out[-1]["t"] == g:
+                b = out[-1]
+                b["h"] = max(b["h"], r[2]); b["l"] = min(b["l"], r[3]); b["c"] = r[4]
+            else:
+                out.append({"t": g, "o": r[1], "h": r[2], "l": r[3], "c": r[4], "_first": r[0]})
+        if out and out[0]["_first"] != out[0]["t"] and tf > base:
+            out.pop(0)                                        # première période incomplète
+        for b in out:
+            b.pop("_first", None)
+        return out
+
+
 # ------------------------------------------------------------------ Concentrateur
 
 class Client:
@@ -448,6 +541,8 @@ class Hub:
         self.streams: Dict[str, asyncio.Task] = {}
         self.last: Dict[str, float] = {}
         self.last_ts: Dict[str, float] = {}
+        self.rec = Recorder(cfg.data_dir / "rec")
+        self.recording = hasattr(source, "client")
         self.dig: Dict[str, int] = {}
         self.assets: List[dict] = []
         self.meta: Dict[str, dict] = {}
@@ -462,11 +557,15 @@ class Hub:
         await self.src.start()
         await self.refresh_assets()
         self.want("alerts", self.alerts.symbols())
+        if self.cfg.record_syms:
+            self.want("rec", self.cfg.record_syms)
         self.bg.append(asyncio.create_task(self._assets_loop()))
+        self.bg.append(asyncio.create_task(self._rec_loop()))
 
     async def stop(self) -> None:
         for t in [*self.bg, *self.streams.values()]:
             t.cancel()
+        self.rec.save()
         await self.src.stop()
 
     # -- actifs
@@ -483,6 +582,11 @@ class Hub:
             for c in list(self.clients):
                 try: await c.send({"type": "assets", "list": lst})
                 except Exception: pass  # noqa: BLE001
+
+    async def _rec_loop(self) -> None:
+        while True:
+            await asyncio.sleep(60)
+            self.rec.save()
 
     async def _assets_loop(self) -> None:
         while True:
@@ -522,6 +626,8 @@ class Hub:
     def on_tick(self, sym: str, p: float) -> None:
         prev, self.last[sym], now = self.last.get(sym), p, time.time()
         self.last_ts[sym] = now
+        if self.recording:
+            self.rec.tick(sym, p, now)
         for c in self.clients:
             if sym in c.subs:
                 c.pending[sym] = (p, now)
@@ -572,6 +678,18 @@ class Hub:
         on le recale pour que la dernière bougie rejoigne le prix direct (sinon grosse bougie artificielle au raccord)."""
         if not hasattr(self.src, "client"):
             return                                            # simulation : rien à recaler
+        mine = self.rec.bars(sym, tf)
+        if len(mine) >= 2:
+            first = mine[0]["t"]
+            old = [b for b in bars if b["t"] < first]
+            if old:                                           # l'historique de l'API est recollé sur le début des bougies enregistrées
+                delta = mine[0]["o"] - old[-1]["c"]
+                if abs(delta) > 1e-9:
+                    for b in old:
+                        b["o"] += delta; b["h"] += delta; b["l"] += delta; b["c"] += delta
+            bars[:] = old + mine
+            log.info("historique %s %ss : %d bougies de l'API + %d enregistrées depuis %s UTC", sym, tf, len(old), len(mine), time.strftime("%H:%M", time.gmtime(first)))
+            return
         for _ in range(20):                                   # attend un prix direct frais (3 s max)
             if time.time() - self.last_ts.get(sym, 0) < 5:
                 break
