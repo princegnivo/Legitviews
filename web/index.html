@@ -543,7 +543,7 @@ class RelayFeed {
   get old() { return 1; }
   history(s, tf, n, before) {
     return new Promise(res => {
-      const go = () => { const rid = ++this.rid; this.pend[rid] = m => { if (m.dig) info[s] = { dig: m.dig }; res(m.bars || []); }; this.send({ type: 'history', rid, s, tf, n, before: before || 0 }); setTimeout(() => { if (this.pend[rid]) { delete this.pend[rid]; res([]); } }, 15000); };
+      const go = () => { const rid = ++this.rid; this.pend[rid] = m => { if (m.dig) info[s] = { dig: m.dig }; res(m.bars || []); }; this.send({ type: 'history', rid, s, tf, n, before: before || 0 }); setTimeout(() => { if (this.pend[rid]) { delete this.pend[rid]; res([]); } }, 40000); };
       if (this.ready) go(); else { const t = setInterval(() => { if (this.ready) { clearInterval(t); go(); } else if (!this.alive) { clearInterval(t); res([]); } }, 300); }
     });
   }
