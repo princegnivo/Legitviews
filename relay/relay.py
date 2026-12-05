@@ -195,24 +195,41 @@ class PocketSource:
         return [out[t] for t in sorted(out)]
 
     async def _candles(self, symbol: str, period: int, rows: int) -> List[dict]:
-        """Bougies : appels directs d'abord (get_candles avec une durée en secondes, puis en nombre, puis history), flux « live » en dernier recours."""
+        """Bougies : get_candles(symbole, période, nombre) d'abord (≈ 333 bougies M1), puis history ; flux « live » en dernier recours.
+        La bougie en cours est demandée en parallèle pour gagner du temps."""
+        cur_start = int(time.time() // period * period)
+        tail_task = asyncio.create_task(self._candles_live(symbol, period, 4, hours=max(0.05, 4 * period / 3600.0), wait=4.0))
         best: List[dict] = []
-        for name, args in (("get_candles", (symbol, period, rows * period)), ("get_candles", (symbol, period, rows)), ("history", (symbol, period))):
-            fn = getattr(self.client, name, None)
-            if fn is None:
-                continue
+        try:
+            for name, args in (("get_candles", (symbol, period, rows)), ("history", (symbol, period))):
+                fn = getattr(self.client, name, None)
+                if fn is None:
+                    continue
+                try:
+                    bars = self._norm_bars(await asyncio.wait_for(fn(*args), 14.0))
+                    log.info("bougies %s %ss via %s : %d", symbol, period, name, len(bars))
+                    if len(bars) > len(best):
+                        best = bars
+                    if len(best) >= 20:
+                        break
+                except Exception as e:  # noqa: BLE001
+                    log.warning("bougies %s %ss via %s : %r", symbol, period, name, e)
             try:
-                bars = self._norm_bars(await asyncio.wait_for(fn(*args), 12.0))
-                log.info("bougies %s %ss via %s%s : %d", symbol, period, name, args[2:], len(bars))
-                if len(bars) > len(best):
-                    best = bars
-                if len(best) >= rows * 0.8:
-                    break
+                tail = await tail_task
             except Exception as e:  # noqa: BLE001
-                log.warning("bougies %s %ss via %s : %r", symbol, period, name, e)
-        if len(best) >= 2:
-            return await self._with_forming(symbol, period, best, rows)
-        return await self._candles_live(symbol, period, rows)
+                log.warning("bougie en cours %s %ss : %r", symbol, period, e)
+                tail = []
+        finally:
+            if not tail_task.done():
+                tail_task.cancel()
+        if len(best) < 2:
+            return tail if len(tail) >= 2 else await self._candles_live(symbol, period, rows)
+        by_t = {b["t"]: b for b in best}
+        for b in tail:
+            by_t[b["t"]] = b
+        out = [by_t[t] for t in sorted(by_t)]
+        log.info("bougies %s %ss : %d au total, dernière t=%+ds", symbol, period, len(out), out[-1]["t"] - cur_start)
+        return out[-rows:]
 
     async def _with_forming(self, symbol: str, period: int, bars: List[dict], rows: int) -> List[dict]:
         """get_candles ne renvoie que les bougies closes : on ajoute la bougie de la minute en cours (comme Pocket Option)."""
@@ -296,11 +313,7 @@ class PocketSource:
         rows = min(n, MAX_ROWS.get(tf, n))
         bars: List[dict] = []
         if before:
-            try:
-                return await self._paged(sym, tf, rows, float(before))
-            except Exception as e:  # noqa: BLE001
-                log.warning("anciennes bougies %s %ss : %s", sym, tf, e)
-                return []
+            return []                       # Pocket Option ne permet pas de remonter plus loin que get_candles : on ne bloque pas le relais
         try:
             bars = await self._candles(sym, tf, rows)
 
