@@ -479,6 +479,7 @@ class Hub:
         self.owners: Dict[str, Set[str]] = {}
         self.streams: Dict[str, asyncio.Task] = {}
         self.last: Dict[str, float] = {}
+        self.last_ts: Dict[str, float] = {}
         self.dig: Dict[str, int] = {}
         self.assets: List[dict] = []
         self.meta: Dict[str, dict] = {}
@@ -552,6 +553,7 @@ class Hub:
 
     def on_tick(self, sym: str, p: float) -> None:
         prev, self.last[sym], now = self.last.get(sym), p, time.time()
+        self.last_ts[sym] = now
         for c in self.clients:
             if sym in c.subs:
                 c.pending[sym] = (p, now)
@@ -597,6 +599,28 @@ class Hub:
         return len(out)
 
     # -- historique
+    async def _anchor(self, sym: str, tf: int, bars: List[dict]) -> None:
+        """Le flux direct est la référence (c'est le prix de Pocket Option). Si l'historique de l'API est décalé par rapport à lui,
+        on le recale pour que la dernière bougie rejoigne le prix direct (sinon grosse bougie artificielle au raccord)."""
+        if not hasattr(self.src, "client"):
+            return                                            # simulation : rien à recaler
+        for _ in range(30):                                   # attend un prix direct frais (4,5 s max)
+            if time.time() - self.last_ts.get(sym, 0) < 5:
+                break
+            await asyncio.sleep(0.15)
+        else:
+            log.info("calage %s %ss : pas de prix direct frais, historique laissé tel quel", sym, tf)
+            return
+        live, ref = self.last[sym], bars[-1]["c"]
+        rngs = sorted(b["h"] - b["l"] for b in bars[-60:])
+        typ = rngs[len(rngs) // 2] if rngs else 0.0
+        delta = live - ref
+        if abs(delta) <= max(0.3 * typ, 1e-9):
+            return
+        log.warning("calage %s %ss : historique API %.5f ≠ direct %.5f -> décalage %+.5f appliqué à %d bougies", sym, tf, ref, live, delta, len(bars))
+        for b in bars:
+            b["o"] += delta; b["h"] += delta; b["l"] += delta; b["c"] += delta
+
     async def history(self, sym: str, tf: int, n: int, before: int = 0):
         key = (sym, tf, n, before)
         hit = self.cache.get(key)
@@ -604,6 +628,8 @@ class Hub:
             return hit[1]
         async with self.sem:
             bars = await self.src.history(sym, tf, n, before)
+        if bars and not before:
+            await self._anchor(sym, tf, bars)
         if bars:
             self.dig[sym] = max(_dig_from(bars[-1]["c"]), self.dig.get(sym, 0))
         res = (bars, self.dig.get(sym, 0))
