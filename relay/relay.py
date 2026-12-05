@@ -195,18 +195,23 @@ class PocketSource:
         return [out[t] for t in sorted(out)]
 
     async def _candles(self, symbol: str, period: int, rows: int) -> List[dict]:
-        """Bougies : appels directs et rapides d'abord (get_candles, history), flux « live » en dernier recours."""
-        for name, args in (("get_candles", (symbol, period, rows)), ("history", (symbol, period))):
+        """Bougies : appels directs d'abord (get_candles avec une durée en secondes, puis en nombre, puis history), flux « live » en dernier recours."""
+        best: List[dict] = []
+        for name, args in (("get_candles", (symbol, period, rows * period)), ("get_candles", (symbol, period, rows)), ("history", (symbol, period))):
             fn = getattr(self.client, name, None)
             if fn is None:
                 continue
             try:
-                bars = self._norm_bars(await asyncio.wait_for(fn(*args), 10.0))
-                log.info("bougies %s %ss via %s : %d", symbol, period, name, len(bars))
-                if len(bars) >= 2:
-                    return await self._with_forming(symbol, period, bars, rows)
+                bars = self._norm_bars(await asyncio.wait_for(fn(*args), 12.0))
+                log.info("bougies %s %ss via %s%s : %d", symbol, period, name, args[2:], len(bars))
+                if len(bars) > len(best):
+                    best = bars
+                if len(best) >= rows * 0.8:
+                    break
             except Exception as e:  # noqa: BLE001
                 log.warning("bougies %s %ss via %s : %r", symbol, period, name, e)
+        if len(best) >= 2:
+            return await self._with_forming(symbol, period, best, rows)
         return await self._candles_live(symbol, period, rows)
 
     async def _with_forming(self, symbol: str, period: int, bars: List[dict], rows: int) -> List[dict]:
@@ -259,40 +264,30 @@ class PocketSource:
                  "l": float(merged[t]["low"]), "c": float(merged[t]["close"])} for t in sorted(merged)][-rows:]
 
     async def _paged(self, symbol: str, period: int, rows: int, end_ts: Optional[float] = None) -> List[dict]:
-        """Remonte dans le temps par blocs (get_candles avec un décalage croissant) pour avoir un vrai historique."""
+        """Bougies plus anciennes que end_ts : get_candles remonte d'une durée (en secondes) depuis maintenant, on double si besoin."""
         fn = getattr(self.client, "get_candles", None)
         if fn is None:
             return []
         now = time.time()
         end_ts = end_ts or now
+        off = int(max(0, now - end_ts) + rows * period)
         got: Dict[int, dict] = {}
-        off = max(0, int(now - end_ts))
-        step = max(period * 100, 3600)
-        stalls = 0
-        t_end = time.monotonic() + 20.0
-        for _ in range(14):
+        t_end = time.monotonic() + 25.0
+        for _ in range(4):
             if time.monotonic() > t_end:
                 break
             try:
-                part = self._norm_bars(await asyncio.wait_for(fn(symbol, period, off), 8.0))
+                part = self._norm_bars(await asyncio.wait_for(fn(symbol, period, off), 12.0))
             except Exception as e:  # noqa: BLE001
                 log.warning("pagination %s %ss off=%s : %r", symbol, period, off, e)
                 break
-            before = len(got)
             old = min(got) if got else None
             for b in part:
                 if b["t"] < end_ts:
                     got[b["t"]] = b
-            if len(got) >= rows:
+            if len(got) >= rows or not got or (old is not None and min(got) >= old):
                 break
-            if len(got) == before or (old is not None and min(got) >= old):
-                stalls += 1
-                if stalls >= 3:
-                    break
-                off += step * (2 ** stalls)
-            else:
-                stalls = 0
-                off = max(0, int(now - min(got))) + period
+            off *= 2
         out = [got[t] for t in sorted(got)]
         log.info("historique %s %ss avant %s : %d bougies", symbol, period, int(end_ts), len(out))
         return out[-rows:]
